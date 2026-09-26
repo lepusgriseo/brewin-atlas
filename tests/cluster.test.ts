@@ -1,0 +1,86 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { clusterBy, project, unproject } from "../src/cluster";
+import { Coord } from "../src/types";
+
+const id = (c: Coord) => c;
+
+test("projection round-trips", () => {
+  for (const c of [
+    { lat: 51.5139, lon: -0.0883 }, // Bank of England
+    { lat: -34.8344, lon: 138.59 }, // Adelaide
+    { lat: 0, lon: 0 },
+    { lat: 70.1824, lon: -148.4357 }, // Prudhoe Bay, once corrected
+  ]) {
+    const back = unproject(project(c, 8), 8);
+    assert.ok(Math.abs(back.lat - c.lat) < 1e-9, `lat ${back.lat} vs ${c.lat}`);
+    assert.ok(Math.abs(back.lon - c.lon) < 1e-9, `lon ${back.lon} vs ${c.lon}`);
+  }
+});
+
+test("the poles project to a finite number rather than infinity", () => {
+  // Natural Earth's bounding box reaches -89.999, and an un-clamped Mercator would blow up.
+  const p = project({ lat: -89.999, lon: 0 }, 4);
+  assert.ok(Number.isFinite(p.y));
+});
+
+test("pins far apart on screen stay separate", () => {
+  const out = clusterBy(
+    [
+      { lat: 51.5, lon: -0.1 }, // London
+      { lat: -34.8, lon: 138.6 }, // Adelaide
+    ],
+    id,
+    4,
+    44
+  );
+  assert.equal(out.length, 2);
+});
+
+test("pins in the same city merge at world zoom and separate when zoomed in", () => {
+  // Three Austrian ports within about 40 km of each other.
+  const pins = [
+    { lat: 48.2082, lon: 16.3738 }, // Wien
+    { lat: 48.0, lon: 16.2 },
+    { lat: 48.3, lon: 16.5 },
+  ];
+  assert.equal(clusterBy(pins, id, 3, 44).length, 1, "should be one blob at zoom 3");
+  assert.equal(clusterBy(pins, id, 12, 44).length, 3, "should be three pins at zoom 12");
+});
+
+test("a cluster is drawn at its members' mean position", () => {
+  const out = clusterBy([{ lat: 10, lon: 10 }, { lat: 10.02, lon: 10.02 }], id, 10, 200);
+  assert.equal(out.length, 1);
+  assert.ok(out[0].coord.lat > 10 && out[0].coord.lat < 10.02);
+  assert.ok(out[0].coord.lon > 10 && out[0].coord.lon < 10.02);
+});
+
+test("a lone pin keeps its exact coordinates, not a snapped cell centre", () => {
+  const exact = { lat: 52.81832799850847, lon: -0.809804627444497 }; // Home 1
+  const out = clusterBy([exact], id, 5, 44);
+  assert.deepEqual(out[0].coord, exact);
+});
+
+test("clustering is stable — same input, same output", () => {
+  const pins = [
+    { lat: 1, lon: 1 },
+    { lat: 1.001, lon: 1.001 },
+    { lat: 40, lon: -70 },
+  ];
+  assert.deepEqual(clusterBy(pins, id, 6, 44), clusterBy(pins, id, 6, 44));
+});
+
+test("a zero radius disables clustering entirely", () => {
+  const pins = [{ lat: 1, lon: 1 }, { lat: 1.00001, lon: 1.00001 }];
+  assert.equal(clusterBy(pins, id, 6, 0).length, 2);
+});
+
+test("every input pin ends up in exactly one cluster", () => {
+  const pins = Array.from({ length: 200 }, (_, i) => ({
+    lat: -60 + (i % 40) * 3,
+    lon: -170 + (i % 60) * 5.5,
+  }));
+  const out = clusterBy(pins, id, 4, 44);
+  assert.equal(out.reduce((n, c) => n + c.members.length, 0), pins.length);
+});

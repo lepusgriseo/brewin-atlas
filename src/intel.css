@@ -1,0 +1,378 @@
+/* Brewin Atlas - the world dashboard.
+   Theme variables only, so it follows whatever theme the vault is using. */
+
+.brewin-atlas-intel {
+  padding: 1.2rem 1.6rem 3rem;
+  max-width: 56rem;
+  margin: 0 auto;
+  font-size: var(--font-ui-small);
+}
+
+/* ── Header ───────────────────────────────────────────────────────────────── */
+
+.brewin-atlas-intel-header {
+  margin-bottom: 1.4rem;
+}
+
+.brewin-atlas-intel-title {
+  font-size: var(--font-ui-large);
+  font-weight: var(--font-bold);
+  letter-spacing: -0.01em;
+}
+
+.brewin-atlas-intel-subtitle {
+  color: var(--text-muted);
+  margin-top: 0.15rem;
+}
+
+/* ── Sections ─────────────────────────────────────────────────────────────── */
+
+.brewin-atlas-intel-section {
+  margin-bottom: 1.6rem;
+}
+
+.brewin-atlas-intel-section-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  padding-bottom: 0.3rem;
+  margin-bottom: 0.5rem;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.brewin-atlas-intel-section-title {
+  font-weight: var(--font-semibold);
+  color: var(--text-normal);
+}
+
+.brewin-atlas-intel-section-sub {
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  margin-left: auto;
+}
+
+.brewin-atlas-intel-empty {
+  color: var(--text-muted);
+  line-height: 1.6;
+  padding: 0.4rem 0;
+}
+
+.brewin-atlas-intel-empty ul {
+  margin: 0.4rem 0 0;
+  padding-left: 1.2rem;
+}
+
+.brewin-atlas-intel-caption {
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  margin-top: 0.5rem;
+}
+
+.brewin-atlas-intel-more {
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  padding-top: 0.4rem;
+}
+
+/* ── Explore buttons ──────────────────────────────────────────────────────── */
+
+.brewin-atlas-intel-buttons {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.brewin-atlas-intel-big-button {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 0.9rem;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  color: var(--text-normal);
+  cursor: pointer;
+  font-size: var(--font-ui-small);
+}
+
+.brewin-atlas-intel-big-button:hover {
+  background: var(--background-modifier-hover);
+  border-color: var(--background-modifier-border-hover);
+}
+
+.brewin-atlas-intel-button-icon {
+  display: flex;
+  color: var(--text-accent);
+}
+
+/* ── Rows ─────────────────────────────────────────────────────────────────── */
+
+.brewin-atlas-intel-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.22rem 0;
+  line-height: 1.5;
+}
+
+.brewin-atlas-intel-row-name {
+  font-weight: var(--font-medium);
+}
+
+.brewin-atlas-intel-row-meta {
+  margin-left: auto;
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  text-align: right;
+}
+
+.brewin-atlas-intel-warn {
+  color: var(--text-warning);
+}
+
+.brewin-atlas-intel-joiner {
+  color: var(--text-faint);
+}
+
+.brewin-atlas-intel-link {
+  color: var(--link-color);
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.brewin-atlas-intel-link:hover {
+  text-decoration: underline;
+}
+
+/* An entity the feed names but the vault does not hold - usually a spelling to fix. */
+.brewin-atlas-intel-dangling {
+  color: var(--link-unresolved-color, var(--text-muted));
+  opacity: 0.85;
+}
+
+/* ── Badges ───────────────────────────────────────────────────────────────── */
+
+.brewin-atlas-intel-badge {
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+  padding: 0 0.35rem;
+  border-radius: var(--radius-s);
+  background: var(--background-modifier-hover);
+  color: var(--text-muted);
+}
+
+.brewin-atlas-intel-badge.is-fresh {
+  background: var(--text-accent);
+  color: var(--text-on-accent);
+}
+
+/* ── Articles ─────────────────────────────────────────────────────────────── */
+
+.brewin-atlas-intel-article {
+  padding: 0.45rem 0;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.brewin-atlas-intel-article:last-of-type {
+  border-bottom: none;
+}
+
+.brewin-atlas-intel-article-title {
+  font-weight: var(--font-medium);
+  line-height: 1.45;
+}
+
+.brewin-atlas-intel-article-meta {
+  display: flex;
+  gap: 0.6rem;
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  margin-top: 0.1rem;
+}
+
+.brewin-atlas-intel-external {
+  color: var(--text-faint);
+}
+
+.brewin-atlas-intel-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.35rem;
+}
+
+.brewin-atlas-intel-chip {
+  background: var(--background-modifier-hover);
+  border-radius: var(--radius-s);
+  padding: 0.05rem 0.4rem;
+  font-size: var(--font-ui-smaller);
+}
+
+/* ── Stats ────────────────────────────────────────────────────────────────── */
+
+.brewin-atlas-intel-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.4rem;
+}
+
+.brewin-atlas-intel-stat-number {
+  font-size: var(--font-ui-large);
+  font-weight: var(--font-semibold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.brewin-atlas-intel-stat-label {
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+}
+
+/* ── Actions ──────────────────────────────────────────────────────────────── */
+
+.brewin-atlas-intel-actions {
+  margin-top: 0.6rem;
+}
+
+.brewin-atlas-intel-copy {
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: var(--font-ui-smaller);
+  padding: 0.2rem 0.5rem;
+}
+
+.brewin-atlas-intel-copy:hover {
+  color: var(--text-accent);
+  border-color: var(--text-accent);
+}
+
+.brewin-atlas-intel-row .brewin-atlas-intel-copy {
+  margin-left: 0.4rem;
+  padding: 0 0.35rem;
+}
+
+.brewin-atlas-intel-modal-hint {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  line-height: 1.5;
+  margin-bottom: 0.6rem;
+}
+
+/* ── Run dialog ───────────────────────────────────────────────────────────── */
+
+.brewin-atlas-intel-run textarea {
+  font-family: var(--font-text);
+  resize: vertical;
+}
+
+.brewin-atlas-intel-run-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0.8rem 0 0.5rem;
+}
+
+.brewin-atlas-intel-run-status {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.brewin-atlas-intel-log {
+  max-height: 16rem;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0.5rem 0.6rem;
+  background: var(--background-primary-alt);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-smaller);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.brewin-atlas-intel-log-line.is-meta {
+  color: var(--text-faint);
+}
+
+.brewin-atlas-intel-log-line.is-out {
+  color: var(--text-normal);
+}
+
+/* The script logs progress to stderr by design, so this is not an error colour. */
+.brewin-atlas-intel-log-line.is-err {
+  color: var(--text-muted);
+}
+
+/* ── Analytics tabs ───────────────────────────────────────────────────────── */
+
+.brewin-atlas-analytics-tabs {
+  display: flex;
+  gap: 0.2rem;
+  padding: 0.4rem 0.6rem 0;
+  border-bottom: 1px solid var(--background-modifier-border);
+  position: sticky;
+  top: 0;
+  background: var(--background-primary);
+  z-index: 1;
+}
+
+.brewin-atlas-analytics-tab {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 0.3rem 0.6rem;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  cursor: pointer;
+}
+
+.brewin-atlas-analytics-tab:hover {
+  color: var(--text-normal);
+}
+
+.brewin-atlas-analytics-tab.is-active {
+  color: var(--text-normal);
+  border-bottom-color: var(--text-accent);
+  font-weight: var(--font-semibold);
+}
+
+.brewin-atlas-analytics-tab-icon {
+  display: flex;
+}
+
+.brewin-atlas-analytics-tab-icon .svg-icon {
+  width: 14px;
+  height: 14px;
+}
+
+/* The line above every structure list saying what is being measured, and letting the user change
+   it — the `up:` toggle decides what every number on the tab means. */
+.brewin-atlas-analytics-scope {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.9rem 0;
+}
+
+.brewin-atlas-analytics-pair {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+}
+
+.brewin-atlas-analytics-pair-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}

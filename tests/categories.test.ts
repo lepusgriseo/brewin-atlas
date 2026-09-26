@@ -1,0 +1,113 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { DEFAULT_CATEGORIES, categoryIcon, deriveCategory, tagMatches } from "../src/categories";
+import { NoteInput } from "../src/types";
+
+function note(partial: Partial<NoteInput>): NoteInput {
+  return {
+    path: "51_Atlas/x.md",
+    title: "x",
+    folder: "",
+    rawLocation: "0,0",
+    tags: [],
+    rawTags: undefined,
+    fields: new Map(),
+    links: [],
+    danglingLinks: [],
+    ...partial,
+  };
+}
+
+test("a nested tag belongs to its parent's category", () => {
+  // Three mines are tagged Mine/Diamond rather than Mine.
+  assert.ok(tagMatches("Mine", "Mine/Diamond"));
+  assert.ok(tagMatches("Mine", "Mine"));
+});
+
+test("a tag is not matched by mere prefix", () => {
+  assert.equal(tagMatches("Mine", "Minehead"), false);
+  assert.equal(tagMatches("Port", "Portugal"), false);
+});
+
+test("the tag decides, even against the folder", () => {
+  const misfiled = note({ tags: ["CentralBank"], folder: "Port" });
+  assert.equal(deriveCategory(misfiled, DEFAULT_CATEGORIES), "bank");
+});
+
+test("the folder decides when there is no tag", () => {
+  // All five shops carry no tag at all — without this they would be uncategorised.
+  assert.equal(deriveCategory(note({ folder: "Shops" }), DEFAULT_CATEGORIES), "shop");
+  assert.equal(deriveCategory(note({ folder: "Oil Field" }), DEFAULT_CATEGORIES), "oilfield");
+});
+
+test("a country note is categorised by its `Countries` tag", () => {
+  // Country notes live under a continent subfolder in a pin folder, not the atlas root, so the
+  // folder ("Africa", "Asia") tells deriveCategory nothing — the tag has to carry it.
+  const algeria = note({ tags: ["Countries"], folder: "Africa" });
+  assert.equal(deriveCategory(algeria, DEFAULT_CATEGORIES), "country");
+});
+
+test("the country category never folder-matches", () => {
+  const rule = DEFAULT_CATEGORIES.find((c) => c.id === "country");
+  assert.deepEqual(rule?.folders, []);
+  // A note with an empty folder and no tag is `personal` (atlas root), not `country`.
+  assert.equal(deriveCategory(note({ folder: "" }), DEFAULT_CATEGORIES), "personal");
+});
+
+test("country pins take the muted anchor tone, not a shared theme colour", () => {
+  const rule = DEFAULT_CATEGORIES.find((c) => c.id === "country");
+  assert.equal(rule?.colour, "--text-muted");
+});
+
+test("notes loose at the atlas root are personal places", () => {
+  // The homes, hotels, café and the three Virgin Media O2 sites live here untagged.
+  assert.equal(deriveCategory(note({ folder: "" }), DEFAULT_CATEGORIES), "personal");
+});
+
+test("an unknown folder with no tag falls back rather than throwing", () => {
+  assert.equal(deriveCategory(note({ folder: "Lighthouses" }), DEFAULT_CATEGORIES), "other");
+});
+
+test("every default category has a distinct id", () => {
+  const ids = DEFAULT_CATEGORIES.map((c) => c.id);
+  assert.equal(new Set(ids).size, ids.length);
+});
+
+test("every category has its own colour, and they all come from the plugin palette", () => {
+  // Three pairs used to share a theme colour because Obsidian supplies eight hues and there are
+  // eleven categories. The palette in atlas.css replaced them, so a repeat now means two kinds of
+  // place are indistinguishable on the map.
+  const colours = DEFAULT_CATEGORIES.map((c) => c.colour);
+  assert.equal(new Set(colours).size, colours.length, `duplicate colours: ${colours.join(", ")}`);
+
+  for (const c of DEFAULT_CATEGORIES) {
+    // Country is deliberately the muted anchor tone rather than a palette hue — see categories.ts.
+    const expected = c.id === "country" ? "--text-muted" : `--brewin-atlas-cat-${c.id}`;
+    assert.equal(c.colour, expected, `${c.id} should use ${expected}`);
+  }
+});
+
+test("every category has an icon, because colour alone cannot carry eleven identities", () => {
+  for (const c of DEFAULT_CATEGORIES) {
+    assert.ok(c.icon && c.icon.length > 0, `${c.id} has no icon`);
+  }
+  const icons = DEFAULT_CATEGORIES.map((c) => c.icon);
+  assert.equal(new Set(icons).size, icons.length, `duplicate icons: ${icons.join(", ")}`);
+});
+
+test("a category saved before icons existed still resolves to something drawable", () => {
+  const legacy = DEFAULT_CATEGORIES.map(({ icon, ...rest }) => rest) as typeof DEFAULT_CATEGORIES;
+  assert.equal(categoryIcon("port", legacy), "circle-dot");
+  assert.equal(categoryIcon("nonsense", DEFAULT_CATEGORIES), "circle-dot");
+  assert.equal(categoryIcon("military", DEFAULT_CATEGORIES), "shield");
+});
+
+test("the military category matches by tag and by folder", () => {
+  const military = DEFAULT_CATEGORIES.find((c) => c.id === "military");
+  assert.ok(military, "military category is defined");
+  assert.equal(deriveCategory(note({ tags: ["Military"], folder: "" }), DEFAULT_CATEGORIES), "military");
+  assert.equal(deriveCategory(note({ tags: [], folder: "Military" }), DEFAULT_CATEGORIES), "military");
+  // Nested tags work here as they do for mines: `Military/Airbase` belongs to `Military`.
+  assert.equal(deriveCategory(note({ tags: ["Military/Airbase"], folder: "" }), DEFAULT_CATEGORIES), "military");
+});

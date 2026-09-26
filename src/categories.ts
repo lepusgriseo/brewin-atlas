@@ -1,0 +1,125 @@
+// Working out what kind of place a note is. No Obsidian imports → unit-testable.
+//
+// Tag first, folder second. The folder fallback is not a nicety: 18 of the 205 notes carry no
+// tag at all — the five shops and the thirteen personal pins — and without it they would all
+// land in one grey "other" bucket and the map would be less useful than the folder tree.
+
+import { NoteInput } from "./types";
+
+export interface CategoryRule {
+  id: string;
+  label: string;
+  /**
+   * A CSS custom property holding this category's colour, defined in atlas.css. Plugin-owned
+   * rather than an Obsidian theme variable: the theme supplies eight hues and there are eleven
+   * categories, so three pairs used to share a colour. The palette has light and dark steps and
+   * was validated for colour-vision separation — see the note above `DEFAULT_CATEGORIES`.
+   */
+  colour: string;
+  /**
+   * A Lucide icon name, drawn beside the category in the filter panel. Identity must not rest on
+   * colour alone: eleven hues cannot all clear the separation floors, so the icon is what tells
+   * two similar colours apart, and the colour is reinforcement.
+   */
+  icon: string;
+  /** Matched against the note's tags, including nested children: `Mine` matches `Mine/Diamond`. */
+  tags: string[];
+  /** Matched against the note's folder relative to the atlas root. `""` means the root itself. */
+  folders: string[];
+}
+
+export const FALLBACK_CATEGORY = "other";
+
+/**
+ * The categories, in the order the legend shows them.
+ *
+ * **Colour.** Each takes a plugin-owned CSS variable from the palette in `atlas.css`, with
+ * separate light and dark steps. That palette was validated rather than chosen by eye: every
+ * adjacent pair clears the colour-vision separation floor in both modes, with one stated
+ * exception — Shop and Personal in dark mode sit at ΔE 13 against a 15 target. They are the two
+ * smallest categories and both mean "somewhere I go", so the confusion is cheap; the icon is what
+ * distinguishes them.
+ *
+ * **Icons.** Eleven hues cannot all be told apart by colour alone, so every category also carries
+ * a Lucide icon, shown beside it in the filter panel. Colour is the fast cue, the icon is the
+ * reliable one.
+ *
+ * **Country is deliberately not in the palette.** It keeps `--text-muted`: a country pin sits at
+ * the capital as an anchor, and grey capitals read as a background layer with the coloured
+ * industry on top, which is the right visual order.
+ */
+export const DEFAULT_CATEGORIES: CategoryRule[] = [
+  { id: "port", label: "Port", colour: "--brewin-atlas-cat-port", icon: "anchor", tags: ["Port"], folders: ["Port"] },
+  // Freight infrastructure that moves goods but isn't itself a port: cargo airports, rail freight
+  // terminals/Strategic Rail Freight Interchanges, and post-Brexit Border Control Posts. It takes
+  // a lighter blue than Port deliberately — the two are neighbours in the supply chain, so a
+  // neighbouring hue reads as kinship, and the lightness gap is what keeps them apart. Sub-typed by
+  // nested tag (`Logistics/Airport`, `Logistics/RailFreight`, `Logistics/BCP`), the same pattern
+  // Freeports already use (`Port/Freeport`) — which is also why existing Freeport notes stay in
+  // Port rather than moving here: they already render/filter distinctly as-is.
+  { id: "logistics", label: "Logistics", colour: "--brewin-atlas-cat-logistics", icon: "truck", tags: ["Logistics"], folders: ["Logistics"] },
+  { id: "oilfield", label: "Oil Field", colour: "--brewin-atlas-cat-oilfield", icon: "fuel", tags: ["OilField"], folders: ["Oil Field"] },
+  { id: "bank", label: "Bank", colour: "--brewin-atlas-cat-bank", icon: "landmark", tags: ["CentralBank"], folders: ["Bank"] },
+  // `Mine` owns every nested tag beneath it — `Mine/Copper`, `Mine/Lithium`, `Mine/Diamond` —
+  // so a hundred resources cost one colour and still get a row each in the tag filter.
+  { id: "mine", label: "Mine", colour: "--brewin-atlas-cat-mine", icon: "pickaxe", tags: ["Mine"], folders: ["Mine"] },
+  // Refineries and smelters. Not extraction: these are places a resource is turned into
+  // something else, often a continent away from where it came out of the ground, and putting
+  // them in the same colour as the mine would hide exactly that.
+  { id: "processing", label: "Processing", colour: "--brewin-atlas-cat-processing", icon: "flame", tags: ["Processing"], folders: ["Processing"] },
+  // Factories building finished equipment (turbine blades, battery cells, electrolysers) rather
+  // than refining a material. Takes the darker green to Processing's lighter one: same family,
+  // because the two sit next to each other in the same supply chain, separated by lightness.
+  { id: "manufacturing", label: "Manufacturing", colour: "--brewin-atlas-cat-manufacturing", icon: "factory", tags: ["Manufacturing"], folders: ["Manufacturing"] },
+  { id: "megalithic", label: "Megalithic", colour: "--brewin-atlas-cat-megalithic", icon: "gem", tags: ["Megalithic"], folders: ["Megalithic"] },
+  // Bases, dockyards, air stations and the nuclear estate — the sites the defence notes describe.
+  // Deep red, the furthest hue from the industrial greens and blues it sits among, because a
+  // submarine base and a factory are exactly the pair worth never confusing (Barrow builds
+  // submarines, Faslane operates them).
+  { id: "military", label: "Military", colour: "--brewin-atlas-cat-military", icon: "shield", tags: ["Military"], folders: ["Military"] },
+  // A country pin sits at the capital and is an anchor, not a place of interest — you go to a
+  // mine, you do not "go to" France. So it takes the muted fallback tone deliberately: grey
+  // capitals read as a background layer, and the coloured industry sits on top of them in the
+  // right visual order. Matched by the `Countries` tag the country notes already carry (plural,
+  // and distinct from the singular `Country:` link field the place-notes use). `folders` stays
+  // empty so a continent subfolder name never accidentally categorises something.
+  { id: "country", label: "Country", colour: "--text-muted", icon: "flag", tags: ["Countries"], folders: [] },
+  { id: "shop", label: "Shop", colour: "--brewin-atlas-cat-shop", icon: "shopping-bag", tags: ["Shop"], folders: ["Shops"] },
+  // Everything loose at the atlas root is somewhere the user personally goes — homes, hotels,
+  // the café, the three work sites. They earn their own colour rather than the fallback grey.
+  { id: "personal", label: "Personal", colour: "--brewin-atlas-cat-personal", icon: "house", tags: [], folders: [""] },
+];
+
+/** Does `tag` sit at or below `rule`? `Mine` owns `Mine/Diamond`, but not `Minehead`. */
+export function tagMatches(rule: string, tag: string): boolean {
+  if (tag === rule) return true;
+  return tag.startsWith(rule + "/");
+}
+
+export function deriveCategory(note: NoteInput, rules: CategoryRule[]): string {
+  for (const rule of rules) {
+    if (note.tags.some((t) => rule.tags.some((r) => tagMatches(r, t)))) return rule.id;
+  }
+  // Only once no tag has claimed the note, so a mis-filed note keeps the category it declares.
+  for (const rule of rules) {
+    if (rule.folders.includes(note.folder)) return rule.id;
+  }
+  return FALLBACK_CATEGORY;
+}
+
+export function categoryLabel(id: string, rules: CategoryRule[]): string {
+  return rules.find((r) => r.id === id)?.label ?? "Other";
+}
+
+export function categoryColour(id: string, rules: CategoryRule[]): string {
+  return rules.find((r) => r.id === id)?.colour ?? "--text-muted";
+}
+
+/**
+ * The category's Lucide icon name. `circle-dot` for anything uncategorised, and for a category
+ * saved by a version of the plugin that had no icons — a settings file older than the palette
+ * would otherwise ask `setIcon` for `undefined` and render nothing at all.
+ */
+export function categoryIcon(id: string, rules: CategoryRule[]): string {
+  return rules.find((r) => r.id === id)?.icon || "circle-dot";
+}

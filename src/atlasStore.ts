@@ -1,0 +1,185 @@
+// The one file that turns Obsidian's metadata cache into the plain snapshot everything else
+// consumes. Nothing downstream imports `App` or `TFile`, which is what keeps the rest of the
+// plugin testable against literal fixtures.
+
+import { App, CachedMetadata, TFile, getAllTags } from "obsidian";
+
+import { deriveCategory } from "./categories";
+import { parseCoord } from "./coords";
+import { fieldNameOf, isWellFormedTag, normalizeLinkpath } from "./frontmatter";
+import { pinRoots, rootOf } from "./pinRoots";
+import { BrewinAtlasSettings } from "./settings";
+import { AtlasInput, LinkValue, NoteInput, Pin } from "./types";
+
+export interface AtlasSnapshot {
+  input: AtlasInput;
+  pins: Pin[];
+  /** Notes in scope that produced no pin, with the reason. Feeds the health panel. */
+  rejected: { path: string; title: string; reason: string; raw: string }[];
+}
+
+export class AtlasStore {
+  private cache: AtlasSnapshot | null = null;
+
+  constructor(
+    private app: App,
+    private settings: BrewinAtlasSettings
+  ) {}
+
+  /** Drops the cached snapshot. Cheap — the rebuild reads metadata, never file contents. */
+  markDirty(): void {
+    this.cache = null;
+  }
+
+  snapshot(): AtlasSnapshot {
+    if (!this.cache) this.cache = this.build();
+    return this.cache;
+  }
+
+  private build(): AtlasSnapshot {
+    const roots = pinRoots(this.settings.atlasFolder, this.settings.pinFolders);
+    const notes: NoteInput[] = [];
+    const pins: Pin[] = [];
+    const rejected: AtlasSnapshot["rejected"] = [];
+    const seen = new Set<string>();
+
+    for (const file of this.app.vault.getMarkdownFiles()) {
+      const hit = rootOf(file.path, roots, this.settings.atlasFolder);
+      if (!hit || seen.has(file.path)) continue;
+      seen.add(file.path);
+
+      const cache = this.app.metadataCache.getFileCache(file);
+      if (!cache) continue;
+
+      const fm = cache.frontmatter ?? {};
+      const relative = file.path.slice(hit.root.length + 1);
+      const slash = relative.lastIndexOf("/");
+      const folder = slash >= 0 ? relative.slice(0, slash) : "";
+
+      // `getAllTags` returns tags with a leading '#', from frontmatter and body alike.
+      const allTags = (getAllTags(cache) ?? []).map((t) => t.replace(/^#/, ""));
+      const tags = allTags.filter(isWellFormedTag);
+
+      const note: NoteInput = {
+        path: file.path,
+        title: file.basename,
+        folder,
+        rawLocation: fm[this.settings.locationField],
+        requiresLocation: hit.strict,
+        tags,
+        rawTags: fm.tags,
+        fields: this.readFields(cache.frontmatterLinks, file.path),
+        links: this.linksExcludingHierarchy(cache, file),
+        danglingLinks: Object.keys(this.app.metadataCache.unresolvedLinks[file.path] ?? {}),
+      };
+      notes.push(note);
+
+      // A pin-folder note with no `location:` key at all is a MOC or sub-region page, not a
+      // broken place — skip it silently. The strict atlas folder still flags an absent field,
+      // because every note there is meant to be somewhere. The root's own folder note is exempt
+      // for the same reason, even under the strict root: it indexes the folder, it is not in it.
+      if ((!hit.strict || hit.folderNote) && note.rawLocation == null) continue;
+
+      const parsed = parseCoord(note.rawLocation);
+      if (!parsed.ok) {
+        rejected.push({ path: file.path, title: file.basename, reason: parsed.reason, raw: parsed.raw });
+        continue;
+      }
+
+      pins.push({
+        path: note.path,
+        title: note.title,
+        coord: parsed.coord,
+        category: deriveCategory(note, this.settings.categories),
+        tags: note.tags,
+        fields: note.fields,
+      });
+    }
+
+    return { input: { notes, entityNotes: this.entityNotesInScope() }, pins, rejected };
+  }
+
+  /**
+   * Company-register notes, scanned for the graph only — never for pins, so they cannot become
+   * places or trip the health report's "missing coordinates" check the way an atlas note would.
+   */
+  private entityNotesInScope(): NoteInput[] {
+    const pinned = new Set(pinRoots(this.settings.atlasFolder, this.settings.pinFolders));
+    const roots = this.settings.entityFolders
+      .map((f) => f.replace(/\/+$/, ""))
+      .filter((f) => f.length > 0 && !pinned.has(f));
+    if (roots.length === 0) return [];
+
+    const files = this.app.vault
+      .getMarkdownFiles()
+      .filter((f) => roots.some((root) => f.path === root || f.path.startsWith(root + "/")));
+
+    return files.map((file) => {
+      const cache = this.app.metadataCache.getFileCache(file);
+      return {
+        path: file.path,
+        title: file.basename,
+        folder: "",
+        rawLocation: undefined,
+        tags: [],
+        rawTags: undefined,
+        fields: new Map(),
+        links: this.linksExcludingHierarchy(cache, file),
+        danglingLinks: Object.keys(this.app.metadataCache.unresolvedLinks[file.path] ?? {}),
+      };
+    });
+  }
+
+  /**
+   * Outgoing resolved links, minus the note's own hierarchy-field target (`up:`, typically).
+   *
+   * Every note in scope points `up:` at one shared MOC, so leaving it in would make every note
+   * look "linked to something" regardless of whether it relates to anything else at all — which
+   * is exactly the wrong answer for an entity folder's ownership-chain pass (they would all
+   * bridge through the one hub they share) and for the health report's "no wikilinks" check
+   * (see `health.ts`), which would otherwise never fire.
+   */
+  private linksExcludingHierarchy(cache: CachedMetadata | null, file: TFile): string[] {
+    const hierarchyTarget = (cache?.frontmatterLinks ?? [])
+      .filter((l) => fieldNameOf(l.key) === this.settings.hierarchyField)
+      .map((l) => this.app.metadataCache.getFirstLinkpathDest(l.link, file.path)?.path)
+      .find((p): p is string => !!p);
+
+    return Object.keys(this.app.metadataCache.resolvedLinks[file.path] ?? {}).filter(
+      (p) => p !== hierarchyTarget
+    );
+  }
+
+  /**
+   * Read link-valued frontmatter into `field → values`.
+   *
+   * Nearly every one of these targets is missing from the vault — only `Australia.md` exists out
+   * of 149 `Country` links — so a value whose `path` is null is the norm here, not an error.
+   */
+  private readFields(
+    links: { key: string; link: string; displayText?: string }[] | undefined,
+    sourcePath: string
+  ): Map<string, LinkValue[]> {
+    const out = new Map<string, LinkValue[]>();
+    for (const fl of links ?? []) {
+      const field = fieldNameOf(fl.key);
+      // `tags.0` reaches us when a wikilink was typed into the tags list. That is a data fault,
+      // reported by the health panel, and must not become a facet.
+      if (field === "tags") continue;
+
+      const key = normalizeLinkpath(fl.link);
+      if (key === "") continue;
+
+      const bucket = out.get(field) ?? [];
+      if (!bucket.some((v) => v.key === key)) {
+        bucket.push({
+          key,
+          label: (fl.displayText || fl.link).trim(),
+          path: this.app.metadataCache.getFirstLinkpathDest(fl.link, sourcePath)?.path ?? null,
+        });
+      }
+      out.set(field, bucket);
+    }
+    return out;
+  }
+}

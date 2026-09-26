@@ -1,0 +1,261 @@
+/* Brewin Links — connections panel.
+   Theme variables only, so it follows whatever theme the vault is using. */
+
+.brewin-links {
+  padding: 0 0.5rem 1rem;
+  font-size: var(--font-ui-small);
+}
+
+/* ── Tabs ─────────────────────────────────────────────────────────────────── */
+
+.brewin-links-tabs {
+  display: flex;
+  gap: 0.25rem;
+  margin: 0.25rem 0 0.75rem;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.brewin-links-tab {
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 0.35rem 0.6rem;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.brewin-links-tab:hover {
+  color: var(--text-normal);
+}
+
+.brewin-links-tab.is-active {
+  color: var(--text-accent);
+  border-bottom-color: var(--text-accent);
+}
+
+/* ── Headings and rows ────────────────────────────────────────────────────── */
+
+.brewin-links-title {
+  font-weight: var(--font-semibold);
+  font-size: var(--font-ui-medium);
+  margin-bottom: 0.15rem;
+}
+
+.brewin-links-breadcrumb {
+  color: var(--text-muted);
+  margin-bottom: 0.75rem;
+  line-height: 1.5;
+}
+
+.brewin-links-sep {
+  color: var(--text-faint);
+}
+
+.brewin-links-section {
+  margin-bottom: 0.4rem;
+}
+
+.brewin-links-section-header {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0;
+  cursor: pointer;
+  color: var(--text-muted);
+  user-select: none;
+}
+
+.brewin-links-section-header:hover {
+  color: var(--text-normal);
+}
+
+.brewin-links-chevron {
+  width: 0.8em;
+  color: var(--text-faint);
+}
+
+.brewin-links-count {
+  margin-left: auto;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.brewin-links-section-body {
+  padding-left: 1.15rem;
+}
+
+.brewin-links-row {
+  padding: 0.1rem 0;
+  line-height: 1.4;
+}
+
+.brewin-links-indent {
+  padding-left: 0.75rem;
+}
+
+.brewin-links-caption {
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  margin-top: 0.3rem;
+}
+
+.brewin-links-link {
+  color: var(--link-color);
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.brewin-links-link:hover {
+  text-decoration: underline;
+}
+
+.brewin-links-broken {
+  color: var(--text-error);
+  opacity: 0.85;
+}
+
+.brewin-links-empty {
+  color: var(--text-muted);
+  padding: 1rem 0;
+  line-height: 1.5;
+}
+
+.brewin-links-actions {
+  margin-top: 0.75rem;
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+/* ── Path breadcrumbs ─────────────────────────────────────────────────────── */
+
+.brewin-links-path {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  padding: 0.5rem 0.6rem;
+  margin-bottom: 0.5rem;
+}
+
+.brewin-links-path.is-best {
+  border-color: var(--text-accent);
+}
+
+.brewin-links-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.brewin-links-chip {
+  background: var(--background-modifier-hover);
+  border-radius: var(--radius-s);
+  padding: 0.1rem 0.4rem;
+  color: var(--link-color);
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.brewin-links-chip.is-virtual {
+  color: var(--text-muted);
+  cursor: default;
+  font-style: italic;
+}
+
+.brewin-links-connector {
+  color: var(--text-faint);
+  white-space: nowrap;
+}
+
+.brewin-links-summary {
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  margin-top: 0.35rem;
+}
+
+.brewin-links-detail {
+  margin-top: 0.35rem;
+  padding-top: 0.35rem;
+  border-top: 1px dashed var(--background-modifier-border);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  line-height: 1.6;
+}
+
+.brewin-links-why {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 0.4rem;
+}
+
+.brewin-links-why button {
+  background: none;
+  border: none;
+  box-shadow: none;
+  color: var(--text-faint);
+  cursor: pointer;
+  padding: 0.1rem 0.3rem;
+  font-size: var(--font-ui-smaller);
+}
+
+.brewin-links-why button:hover {
+  color: var(--text-normal);
+}
+
+.brewin-links-suggest-path {
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+}
+
+/* ── Suggestions and progress ─────────────────────────────────────────────── */
+
+.brewin-links-progress {
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  padding: 0.4rem 0;
+}
+
+.brewin-links-suggestion {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.35rem 0;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.brewin-links-suggestion:last-of-type {
+  border-bottom: none;
+}
+
+.brewin-links-suggestion input[type="checkbox"] {
+  margin-top: 0.25rem;
+  flex: 0 0 auto;
+}
+
+.brewin-links-suggestion-text {
+  min-width: 0;
+}
+
+.brewin-links-suggestion-title {
+  color: var(--text-normal);
+}
+
+.brewin-links-inline-btn {
+  background: none;
+  border: none;
+  box-shadow: none;
+  color: var(--text-faint);
+  cursor: pointer;
+  font-size: var(--font-ui-smaller);
+  padding: 0 0.3rem;
+}
+
+.brewin-links-inline-btn:hover {
+  color: var(--text-accent);
+}
+
+.brewin-links-hops {
+  color: var(--text-accent);
+}

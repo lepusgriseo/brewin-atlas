@@ -1,0 +1,116 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+import { CONNECTIONS_DEFAULTS } from "../src/connections/settings";
+import { DEFAULT_SETTINGS, SETTINGS_VERSION, WORLD_PATH_DEFAULTS, migrateSettings } from "../src/settings";
+
+// The shape of the live 1.1.0 data.json: no settingsVersion, no connections block, the old
+// default hubCutoff, and a few values the user changed by hand.
+const V1 = {
+  atlasFolder: "05_Resources/Atlas",
+  hubCutoff: 30,
+  relationsHops: 1,
+  relationsRingSpacing: 260,
+  facetFields: ["Country", "Operators", "Partners", "Owner", "Currency", "Products"],
+};
+
+// The old Brewin Links plugin's own data.json, which the caller reads on first migration.
+const LEGACY_LINKS = {
+  excludedFolders: ["_Archive", "_Template", "06_Attachments", "AI Prompts", "00_Systems/Scripts/article_digest"],
+  excludedHubNotes: ["Days", "Weeks", "05_Resources", "Dictionary", "Books", "Films", "People", "Home"],
+  maxHops: 5,
+};
+
+test("migration: a 1.1.0 data.json gains the world scope and adopts the old Links settings", () => {
+  const s = migrateSettings(V1, LEGACY_LINKS);
+  assert.deepEqual(s.worldFolders, ["05_Resources", "07_Feed"]);
+  assert.equal(s.settingsVersion, SETTINGS_VERSION);
+  assert.deepEqual(s.connections.excludedHubNotes, LEGACY_LINKS.excludedHubNotes);
+  // A key the old Links file never stored still gets its default.
+  assert.equal(s.connections.hubSoftDegree, CONNECTIONS_DEFAULTS.hubSoftDegree);
+});
+
+test("migration: the stale 'AI Prompts' exclusion follows the folder into 00_Systems", () => {
+  const s = migrateSettings(V1, LEGACY_LINKS);
+  assert.ok(s.connections.excludedFolders.includes("00_Systems/AI Prompts"));
+  assert.ok(!s.connections.excludedFolders.includes("AI Prompts"));
+});
+
+test("migration: values the user set by hand survive", () => {
+  const s = migrateSettings(V1, LEGACY_LINKS);
+  assert.equal(s.relationsHops, 1);
+  assert.equal(s.relationsRingSpacing, 260);
+  assert.deepEqual(s.facetFields, V1.facetFields);
+  assert.equal(s.atlasFolder, "05_Resources/Atlas");
+});
+
+test("migration: the old default hub cutoff is raised for the bigger graph, a chosen one is not", () => {
+  assert.equal(migrateSettings(V1, null).hubCutoff, 60);
+  assert.equal(migrateSettings({ ...V1, hubCutoff: 25 }, null).hubCutoff, 25);
+});
+
+test("migration: an already-migrated file keeps its own connections block and ignores the legacy one", () => {
+  const migrated = migrateSettings(V1, LEGACY_LINKS);
+  const again = migrateSettings(
+    { ...migrated, connections: { ...migrated.connections, maxHops: 3 }, hubCutoff: 30 },
+    { ...LEGACY_LINKS, maxHops: 9 }
+  );
+  assert.equal(again.connections.maxHops, 3);
+  // Version 2 files are past the cutoff migration, so a 30 set later is respected.
+  assert.equal(again.hubCutoff, 30);
+});
+
+test("migration: a fresh install gets the defaults", () => {
+  const s = migrateSettings(null, null);
+  assert.deepEqual(s.worldFolders, DEFAULT_SETTINGS.worldFolders);
+  assert.deepEqual(s.connections, { ...CONNECTIONS_DEFAULTS });
+  assert.equal(s.hubCutoff, 60);
+});
+
+test("migration: a file from before compare routes gets the world route defaults", () => {
+  assert.deepEqual(migrateSettings(V1, null).worldPath, WORLD_PATH_DEFAULTS);
+});
+
+test("migration: a route setting the user changed survives, and a later-added key gets its default", () => {
+  const s = migrateSettings({ ...V1, worldPath: { maxHops: 4 } as never }, null);
+  assert.equal(s.worldPath.maxHops, 4);
+  assert.equal(s.worldPath.maxPaths, WORLD_PATH_DEFAULTS.maxPaths);
+});
+
+test("migration: editing the hub blocklist never edits the defaults", () => {
+  const s = migrateSettings(null, null);
+  s.worldPath.excludedHubNotes.push("Trading");
+  assert.ok(!WORLD_PATH_DEFAULTS.excludedHubNotes.includes("Trading"));
+  assert.ok(!DEFAULT_SETTINGS.worldPath.excludedHubNotes.includes("Trading"));
+});
+
+test("migration: a saved category list gains categories added since it was written", () => {
+  // The live data.json held nine categories while the code had eleven, so Logistics and Country
+  // pins were falling back to grey.
+  const saved = DEFAULT_SETTINGS.categories.filter((c) => c.id !== "logistics" && c.id !== "military");
+  const s = migrateSettings({ ...V1, categories: saved } as never, null);
+  assert.deepEqual(
+    s.categories.map((c) => c.id),
+    DEFAULT_SETTINGS.categories.map((c) => c.id)
+  );
+});
+
+test("migration: a category the user edited keeps their version", () => {
+  const edited = DEFAULT_SETTINGS.categories.map((c) => (c.id === "mine" ? { ...c, label: "Mines and quarries" } : c));
+  const s = migrateSettings({ ...V1, categories: edited } as never, null);
+  assert.equal(s.categories.find((c) => c.id === "mine")?.label, "Mines and quarries");
+  assert.ok(s.categories.some((c) => c.id === "military"));
+});
+
+test("migration: a saved category takes the current palette colour and icon", () => {
+  // Colours and icons live only in the code, so a data.json written before a re-step must not
+  // pin the map to the old palette — while anything the user can actually edit survives.
+  const stale = DEFAULT_SETTINGS.categories.map((c) =>
+    c.id === "port" ? { ...c, colour: "--color-blue", icon: "", label: "Harbour" } : c
+  );
+  const s = migrateSettings({ ...V1, categories: stale } as never, null);
+  const port = s.categories.find((c) => c.id === "port");
+  assert.equal(port?.colour, "--brewin-atlas-cat-port");
+  assert.equal(port?.icon, "anchor");
+  assert.equal(port?.label, "Harbour", "a label the user set is theirs to keep");
+});
