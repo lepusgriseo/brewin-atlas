@@ -111,3 +111,29 @@ test("the military category matches by tag and by folder", () => {
   // Nested tags work here as they do for mines: `Military/Airbase` belongs to `Military`.
   assert.equal(deriveCategory(note({ tags: ["Military/Airbase"], folder: "" }), DEFAULT_CATEGORIES), "military");
 });
+
+test("robotics is its own category, matched by tag and by folder", () => {
+  const rule = DEFAULT_CATEGORIES.find((c) => c.id === "robotics");
+  assert.ok(rule, "robotics category is missing");
+  assert.equal(rule?.colour, "--brewin-atlas-cat-robotics");
+  assert.equal(rule?.icon, "bot");
+  // Robot *makers*, not factories that use robots — so it must not be a nested Manufacturing tag.
+  assert.deepEqual(rule?.tags, ["Robotics"]);
+  assert.deepEqual(rule?.folders, ["Robotics"]);
+  const manufacturing = DEFAULT_CATEGORIES.find((c) => c.id === "manufacturing");
+  assert.notEqual(rule?.colour, manufacturing?.colour);
+});
+
+test("the data centre category matches by tag and by folder", () => {
+  const dc = DEFAULT_CATEGORIES.find((c) => c.id === "datacentre");
+  assert.ok(dc, "datacentre category is missing");
+  assert.equal(dc?.colour, "--brewin-atlas-cat-datacentre");
+  assert.equal(dc?.icon, "server");
+  assert.equal(deriveCategory(note({ tags: ["DataCentre"], folder: "" }), DEFAULT_CATEGORIES), "datacentre");
+  assert.equal(deriveCategory(note({ tags: [], folder: "Data Centre" }), DEFAULT_CATEGORIES), "datacentre");
+  // Sub-types: a hyperscale campus and a planned site are both data centres.
+  assert.equal(deriveCategory(note({ tags: ["DataCentre/Hyperscale"], folder: "" }), DEFAULT_CATEGORIES), "datacentre");
+  assert.equal(deriveCategory(note({ tags: ["DataCentre/Planned"], folder: "" }), DEFAULT_CATEGORIES), "datacentre");
+  // And it must not swallow a tag that merely starts with the same letters.
+  assert.notEqual(deriveCategory(note({ tags: ["DataCentreAdjacent"], folder: "" }), DEFAULT_CATEGORIES), "datacentre");
+});

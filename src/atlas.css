@@ -1804,6 +1804,8 @@ body {
   --brewin-atlas-cat-manufacturing: #2f8f2f;
   --brewin-atlas-cat-megalithic: #7b3fd0;
   --brewin-atlas-cat-military: #a81d1d;
+  --brewin-atlas-cat-robotics: #8a5a2b;
+  --brewin-atlas-cat-datacentre: #1ad0d6;
   --brewin-atlas-cat-shop: #b8207a;
   --brewin-atlas-cat-personal: #f28fb1;
 }
@@ -1818,6 +1820,8 @@ body.theme-dark {
   --brewin-atlas-cat-manufacturing: #1d8b3d;
   --brewin-atlas-cat-megalithic: #7e5acc;
   --brewin-atlas-cat-military: #c13c3b;
+  --brewin-atlas-cat-robotics: #b5793c;
+  --brewin-atlas-cat-datacentre: #2fc2cc;
   --brewin-atlas-cat-shop: #b2397c;
   --brewin-atlas-cat-personal: #cb7196;
 }

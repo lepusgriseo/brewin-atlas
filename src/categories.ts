@@ -77,12 +77,27 @@ export const DEFAULT_CATEGORIES: CategoryRule[] = [
   // submarine base and a factory are exactly the pair worth never confusing (Barrow builds
   // submarines, Faslane operates them).
   { id: "military", label: "Military", colour: "--brewin-atlas-cat-military", icon: "shield", tags: ["Military"], folders: ["Military"] },
+  // Robot makers: the factories that build the machines, not the factories that use them — which is
+  // why it is its own category rather than a nested Manufacturing tag. It takes a bronze because the
+  // palette's twelve hues were already at the separation floor; a thirteenth cannot be told apart by
+  // colour in every pairing, so the `bot` icon is what carries identity here and the colour is only
+  // reinforcement. Pins are HQ-level, not plant-level — stated in the Robotics hub note.
+  { id: "robotics", label: "Robotics", colour: "--brewin-atlas-cat-robotics", icon: "bot", tags: ["Robotics"], folders: ["Robotics"] },
   // A country pin sits at the capital and is an anchor, not a place of interest — you go to a
   // mine, you do not "go to" France. So it takes the muted fallback tone deliberately: grey
   // capitals read as a background layer, and the coloured industry sits on top of them in the
   // right visual order. Matched by the `Countries` tag the country notes already carry (plural,
   // and distinct from the singular `Country:` link field the place-notes use). `folders` stays
   // empty so a continent subfolder name never accidentally categorises something.
+  // Data centres: colocation halls, hyperscale campuses, and the national AI compute sites. Its own
+  // category rather than a Manufacturing or Logistics tag because the thing that matters about a
+  // data centre is neither what it makes nor what it moves — it is who owns the building, who
+  // operates it, and how many megawatts the grid will give it, which is what the notes record.
+  // Cyan sits a long way off Bank's darker teal (ΔE 31 light, 19 dark) and clears the palette's
+  // worst existing pair by double in both modes, including simulated deuteranopia and protanopia.
+  // Sub-typed by nested tag — `DataCentre/Hyperscale`, `DataCentre/Colocation`, `DataCentre/AI`,
+  // `DataCentre/Planned` — the pattern Mine and Logistics already use.
+  { id: "datacentre", label: "Data Centre", colour: "--brewin-atlas-cat-datacentre", icon: "server", tags: ["DataCentre"], folders: ["Data Centre"] },
   { id: "country", label: "Country", colour: "--text-muted", icon: "flag", tags: ["Countries"], folders: [] },
   { id: "shop", label: "Shop", colour: "--brewin-atlas-cat-shop", icon: "shopping-bag", tags: ["Shop"], folders: ["Shops"] },
   // Everything loose at the atlas root is somewhere the user personally goes — homes, hotels,
