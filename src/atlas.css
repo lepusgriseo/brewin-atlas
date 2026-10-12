@@ -1863,3 +1863,284 @@ body.theme-dark {
   height: 12px;
   stroke-width: 2.4;
 }
+
+/* ── 1.3: one way in, search, placing, tap-to-connect ─────────────────────────── */
+
+/* Search, shaped like the box it is. Two classes throughout this block: Obsidian's own
+   `button:not(.clickable-icon)` is (0,1,1) and would otherwise win on padding and height. */
+.brewin-atlas .brewin-atlas-search-box {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1 1 12rem;
+  min-width: 0;
+  max-width: 26rem;
+  height: 2.1rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background: var(--background-modifier-form-field);
+  box-shadow: none;
+  color: var(--text-faint);
+  font-size: var(--font-ui-small);
+  cursor: text;
+  justify-content: flex-start;
+}
+.brewin-atlas .brewin-atlas-search-box:hover {
+  border-color: var(--background-modifier-border-hover);
+  color: var(--text-muted);
+}
+.brewin-atlas-search-box-icon {
+  display: flex;
+  color: var(--text-muted);
+}
+.brewin-atlas-search-box-icon svg {
+  width: 1em;
+  height: 1em;
+}
+.brewin-atlas-search-box-text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* The search's rows: what it is (pin or topic), then its name and where it sits. */
+.brewin-atlas-search-item {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.brewin-atlas-search-icon {
+  display: flex;
+  color: var(--text-muted);
+  flex: none;
+}
+.brewin-atlas-search-text {
+  min-width: 0;
+}
+
+/* ── Home: the launcher ─────────────────────────────────────────────────────── */
+.brewin-atlas-home-launch {
+  padding: 0 1.5rem;
+}
+.brewin-atlas-home-launch .brewin-atlas-home-notice {
+  margin: 0;
+}
+.brewin-atlas .brewin-atlas-home-search {
+  max-width: none;
+  width: 100%;
+  height: 2.75rem;
+  font-size: var(--font-ui-medium);
+  margin: 0.25rem 0 0.9rem;
+}
+.brewin-atlas-home-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.6rem;
+  margin-bottom: 1rem;
+}
+.brewin-atlas .brewin-atlas-home-tile {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  height: auto;
+  min-height: 3.6rem;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-l);
+  background: var(--background-secondary);
+  box-shadow: none;
+  text-align: left;
+  white-space: normal;
+  cursor: pointer;
+}
+.brewin-atlas .brewin-atlas-home-tile:hover {
+  border-color: var(--background-modifier-border-hover);
+  background: var(--background-modifier-hover);
+}
+.brewin-atlas .brewin-atlas-home-tile.is-primary {
+  border-color: var(--interactive-accent);
+}
+.brewin-atlas-home-tile-icon {
+  display: flex;
+  flex: none;
+  color: var(--text-accent);
+  padding-top: 0.1rem;
+}
+.brewin-atlas-home-tile-text {
+  min-width: 0;
+}
+.brewin-atlas-home-tile-title {
+  font-weight: var(--font-semibold);
+  color: var(--text-normal);
+  font-size: var(--font-ui-medium);
+}
+.brewin-atlas-home-tile-detail {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* "Manufacturing" was cut to "Manufacturin" at 6rem. The composition card takes a whole row so
+   the wider label still leaves its bars room; the two lists share the row beneath. */
+.brewin-atlas-home-bar-row {
+  grid-template-columns: 7.75rem 1fr 1.8rem;
+}
+.brewin-atlas .brewin-atlas-home-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.brewin-atlas .brewin-atlas-home-grid > .brewin-atlas-home-card:first-child {
+  grid-column: 1 / -1;
+}
+
+/* ── The map: placing a note, and a pin's card ─────────────────────────────── */
+.brewin-atlas-map-wrap {
+  flex: 1 1 auto;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+}
+/* Above the isolated map — one element to beat, not Leaflet's 200–800 range. */
+.brewin-atlas-placing {
+  position: absolute;
+  top: 0.6rem;
+  left: 3.4rem;
+  right: 0.6rem;
+  z-index: 1000;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--interactive-accent);
+  border-radius: var(--radius-l);
+  background: var(--background-primary);
+  box-shadow: var(--shadow-l);
+}
+.brewin-atlas-placing-title {
+  font-weight: var(--font-semibold);
+}
+.brewin-atlas-placing-hint {
+  margin-top: 0.15rem;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+}
+.brewin-atlas-placing-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.55rem;
+}
+.brewin-atlas-placing .brewin-atlas-placing-actions button {
+  height: 2.25rem;
+  padding: 0 0.9rem;
+}
+.brewin-atlas-placing-marker {
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.45));
+}
+.brewin-atlas-popup-actions {
+  display: flex;
+  gap: 0.4rem;
+  margin-top: 0.55rem;
+}
+.brewin-atlas-popup .brewin-atlas-popup-actions button {
+  flex: 1 1 0;
+  height: 2rem;
+  padding: 0 0.6rem;
+  font-size: var(--font-ui-smaller);
+}
+/* A tapped pin's own hubs, drawn at full strength over the rest. */
+.brewin-atlas-hub.is-emphasised .brewin-atlas-hub-shape {
+  background: var(--interactive-accent);
+  border-color: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+/* ── The old-plugins notice ───────────────────────────────────────────────── */
+.brewin-atlas-notice-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+
+/* ── Health: putting a note on the map ────────────────────────────────────── */
+.brewin-atlas-health .brewin-atlas-health-place {
+  display: block;
+  width: fit-content;
+  height: 1.9rem;
+  margin-top: 0.3rem;
+  padding: 0 0.7rem;
+  font-size: var(--font-ui-smaller);
+}
+
+/* ── Analytics ─────────────────────────────────────────────────────────────── */
+/* One sideways-scrolling row: four tabs do not fit a phone, and News used to fall off the edge. */
+.brewin-atlas-analytics .brewin-atlas-analytics-tabs {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.brewin-atlas-analytics .brewin-atlas-analytics-tabs::-webkit-scrollbar {
+  display: none;
+}
+.brewin-atlas-analytics .brewin-atlas-analytics-tab {
+  flex: none;
+}
+.brewin-atlas-folder-parent {
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  font-weight: normal;
+}
+/* Names on the left, the button pinned right whatever their length, the figures underneath. */
+.brewin-atlas-analytics .brewin-atlas-analytics-pair-head {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  align-self: stretch;
+  gap: 0.6rem;
+}
+.brewin-atlas-pair-names {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.brewin-atlas-pair-names .brewin-atlas-intel-joiner {
+  margin: 0 0.35rem;
+}
+.brewin-atlas-analytics .brewin-atlas-pair-link {
+  flex: none;
+  height: 1.7rem;
+  padding: 0 0.7rem;
+  font-size: var(--font-ui-smaller);
+}
+.brewin-atlas-analytics .brewin-atlas-pair-meta {
+  display: block;
+  margin: 0.1rem 0 0.3rem;
+}
+
+/* ── Phones ──────────────────────────────────────────────────────────────── */
+@media (max-width: 700px) {
+  /* The phone's own view header already names the view. */
+  .brewin-atlas .brewin-atlas-header-brand {
+    display: none;
+  }
+  /* View preferences move to the ⋯ menu, so the relations header keeps to two rows. */
+  .brewin-atlas .brewin-atlas-wide-only {
+    display: none;
+  }
+  .brewin-atlas .brewin-atlas-search-box {
+    max-width: none;
+    height: 2.5rem;
+    font-size: var(--font-ui-medium);
+  }
+  .brewin-atlas-home-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .brewin-atlas-home-launch {
+    padding: 0 1rem;
+  }
+  .brewin-atlas .brewin-atlas-home-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .brewin-atlas-placing {
+    left: 0.6rem;
+    top: 4.6rem;
+  }
+}

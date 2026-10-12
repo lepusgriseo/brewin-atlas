@@ -1,7 +1,8 @@
 import { ItemView, Notice, TFile, WorkspaceLeaf } from "obsidian";
+import { whenShown } from "../visibility";
 import { isVirtual } from "./graph";
 import { disambiguateTitles, pathSummary, pathTokens, reasonText, titleOf } from "./format";
-import { Bridge, Neighbourhood, neighbourCount, neighbourhoodOf } from "./neighbourhood";
+import { Bridge, neighbourCount, neighbourhoodOf } from "./neighbourhood";
 import type { ConnectionsController } from "./controller";
 import { GraphPath, NodeId, Suggestion } from "./types";
 
@@ -42,7 +43,18 @@ export class ConnectionsView extends ItemView {
     return "network";
   }
 
+  /** Set when a refresh arrived while the panel was out of sight. */
+  stale = false;
+
   async onOpen(): Promise<void> {
+    // The first visit is when a phone starts reading note text (see the controller).
+    this.plugin.ensureTextIndex();
+    const observer = whenShown(this.containerEl, () => {
+      if (!this.stale) return;
+      this.stale = false;
+      this.render();
+    });
+    this.register(() => observer.disconnect());
     this.render();
   }
 
@@ -162,9 +174,10 @@ export class ConnectionsView extends ItemView {
   private renderSuggestions(root: HTMLElement, file: TFile): void {
     const progress = this.plugin.textStore.progress;
     if (!progress.ready) {
+      this.plugin.ensureTextIndex();
       root.createDiv({
         cls: "brewin-links-progress",
-        text: progress.building ? `Reading note text… ${progress.done} / ${progress.total}` : "Text index not built.",
+        text: progress.building ? `Reading note text… ${progress.done} / ${progress.total}` : "Reading note text…",
       });
       return;
     }

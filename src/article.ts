@@ -1,6 +1,6 @@
 // Reading and validating an article's frontmatter. No Obsidian imports → unit-testable.
 
-import { daysBetween, isoDate } from "./dates";
+import { daysBetween } from "./dates";
 import { Article, EntityRef } from "./feedTypes";
 
 /**

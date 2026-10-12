@@ -373,6 +373,24 @@ export function betweenness(graph: LinkGraph, opts: RankOptions): RankedNode[] {
   return rank(graph, scores, opts.limit, opts.realOnly ?? true);
 }
 
+/**
+ * Betweenness as a share: the fraction of all note pairs whose shortest route runs through a note.
+ * The raw score ("695,506") means nothing without the size of the graph behind it; "on 24% of
+ * routes" does. `score` is the halved, undirected figure `betweenness` returns.
+ */
+export function routeShare(score: number, nodeCount: number): number {
+  const pairs = ((nodeCount - 1) * (nodeCount - 2)) / 2;
+  return pairs > 0 ? Math.min(1, score / pairs) : 0;
+}
+
+/** A share as people read one: "24%", "3.4%", "<0.1%". */
+export function formatShare(share: number): string {
+  const pct = share * 100;
+  if (pct >= 10) return `${Math.round(pct)}%`;
+  if (pct >= 0.1) return `${pct.toFixed(1).replace(/\.0$/, "")}%`;
+  return pct > 0 ? "<0.1%" : "0%";
+}
+
 export interface LinkSuggestion {
   a: NodeId;
   b: NodeId;

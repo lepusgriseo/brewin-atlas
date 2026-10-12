@@ -10,6 +10,7 @@ import { GraphPath } from "./connections/types";
 import { colorForField } from "./fieldColors";
 import { focusCandidates, isVirtual } from "./graph";
 import type BrewinAtlasPlugin from "./main";
+import { whenShown } from "./visibility";
 import { NotePickerModal } from "./notePickerModal";
 import {
   Bounds,
@@ -118,6 +119,10 @@ export class RelationsView extends ItemView {
   private pan = { x: 0, y: 0 };
   private zoom = 1;
   private resizeObserver: ResizeObserver | null = null;
+  /** A new focus or comparison should arrive fitted to the screen; kept until a fit succeeds. */
+  private fitPending = false;
+  /** Set by the plugin when a refresh arrived while this view was out of sight. */
+  stale = false;
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -172,8 +177,14 @@ export class RelationsView extends ItemView {
     this.legendEl.addEventListener("pointerdown", (e) => e.stopPropagation());
     this.renderSpacingControl(stage);
 
-    this.resizeObserver = new ResizeObserver(() => this.applyTransform());
+    this.resizeObserver = new ResizeObserver(() => {
+      // The first layout of a just-opened pane can come after the first render.
+      if (this.fitPending && this.fitNow()) return;
+      this.applyTransform();
+    });
     this.resizeObserver.observe(stage);
+    const shown = whenShown(this.containerEl, () => this.onResize());
+    this.register(() => shown.disconnect());
 
     // If a pin's popup or a command handed us a starting focus before the leaf opened, use it;
     // otherwise fall back to whatever note is open, the same way the map's "follow" does.
@@ -188,12 +199,34 @@ export class RelationsView extends ItemView {
     this.render();
   }
 
+  /** Drawn late: a refresh that arrived while this tab was hidden. */
+  onResize(): void {
+    if (!this.stale) return;
+    this.stale = false;
+    this.render();
+  }
+
+  /** What the plugin calls after a vault change. */
+  redraw(): void {
+    this.render();
+  }
+
   async onClose(): Promise<void> {
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
     this.svg = null;
     this.world = null;
     this.legendEl = null;
+  }
+
+  private followCheck: HTMLInputElement | null = null;
+
+  private setFollow(on: boolean): void {
+    this.followActive = on;
+    if (this.followCheck) this.followCheck.checked = on;
+    this.plugin.settings.relationsFollowActive = on;
+    void this.plugin.saveSettings();
+    if (on) this.followActiveNote();
   }
 
   /** Called from outside — the "show relations for active note" command, or a pin's context menu. */
@@ -208,6 +241,9 @@ export class RelationsView extends ItemView {
     this.selectedNode = null;
     this.pan = { x: 0, y: 0 };
     this.zoom = 1;
+    // At 1:1 a busy neighbourhood is wider than a phone, and the first thing seen was a label cut
+    // off at the edge. Arrive fitted instead (never enlarged past 1:1).
+    this.fitPending = true;
     this.render();
   }
 
@@ -261,22 +297,20 @@ export class RelationsView extends ItemView {
       this.render();
     });
 
-    const follow = focusBox.createDiv({ cls: "brewin-atlas-follow" });
+    const follow = focusBox.createDiv({ cls: "brewin-atlas-follow brewin-atlas-wide-only" });
     const check = follow.createEl("input", { type: "checkbox" });
     check.checked = this.followActive;
     check.id = "brewin-atlas-relations-follow";
     const label = follow.createEl("label", { text: "Follow the open note" });
     label.htmlFor = check.id;
-    check.addEventListener("change", () => {
-      this.followActive = check.checked;
-      this.plugin.settings.relationsFollowActive = this.followActive;
-      void this.plugin.saveSettings();
-      if (this.followActive) this.followActiveNote();
-    });
+    this.followCheck = check;
+    check.addEventListener("change", () => this.setFollow(check.checked));
 
     header.createDiv({ cls: "brewin-atlas-header-spacer" });
 
-    this.declutterBtn = header.createEl("button", { cls: "brewin-atlas-header-btn" });
+    // These two are view preferences, set once and left. On a phone they live in the ⋯ menu so
+    // the header keeps to two rows.
+    this.declutterBtn = header.createEl("button", { cls: "brewin-atlas-header-btn brewin-atlas-wide-only" });
     setIcon(this.declutterBtn, "git-merge");
     this.declutterBtn.toggleClass("is-active", this.declutter);
     this.declutterBtn.setAttr("aria-label", "Hide bridge nodes — collapse shared fields into a direct line");
@@ -288,7 +322,7 @@ export class RelationsView extends ItemView {
       this.render();
     });
 
-    this.groupsBtn = header.createEl("button", { cls: "brewin-atlas-header-btn" });
+    this.groupsBtn = header.createEl("button", { cls: "brewin-atlas-header-btn brewin-atlas-wide-only" });
     setIcon(this.groupsBtn, "square-dashed");
     this.groupsBtn.toggleClass("is-active", this.showGroups);
     this.groupsBtn.setAttr("aria-label", "Draw a box behind each property group");
@@ -330,6 +364,31 @@ export class RelationsView extends ItemView {
 
   private showMoreMenu(event: MouseEvent): void {
     const menu = new Menu();
+    // On a phone the header's toggles are here instead (see renderHeader).
+    if (window.matchMedia("(max-width: 700px)").matches) {
+      menu.addItem((i) =>
+        i
+          .setTitle("Follow the open note")
+          .setIcon("crosshair")
+          .setChecked(this.followActive)
+          .onClick(() => this.setFollow(!this.followActive))
+      );
+      menu.addItem((i) =>
+        i
+          .setTitle("Hide bridge nodes")
+          .setIcon("git-merge")
+          .setChecked(this.declutter)
+          .onClick(() => this.declutterBtn?.click())
+      );
+      menu.addItem((i) =>
+        i
+          .setTitle("Boxes behind groups")
+          .setIcon("square-dashed")
+          .setChecked(this.showGroups)
+          .onClick(() => this.groupsBtn?.click())
+      );
+      menu.addSeparator();
+    }
     menu.addItem((i) =>
       i
         .setTitle("Compare with…")
@@ -465,10 +524,11 @@ export class RelationsView extends ItemView {
     }
     this.compare = { target, routes, selected: 0, hubs };
     this.selectedNode = null;
-    this.render();
     // Capped at 1:1 — a two-hop answer is three nodes, and fitting those would blow them up to
-    // three times their size.
-    this.fitToView(1);
+    // three times their size. On a phone a six-hop answer would shrink to dots; it keeps a
+    // readable floor and starts at the focus end instead.
+    this.fitPending = true;
+    this.render();
   }
 
   private clearCompare(): void {
@@ -607,18 +667,33 @@ export class RelationsView extends ItemView {
     this.applyTransform();
   }
 
-  /** Zoom and pan so everything currently drawn fits in the stage, with a little breathing room. */
-  private fitToView(maxZoom = MAX_ZOOM): void {
-    if (!this.currentBounds || !this.svg) return;
+  /**
+   * Zoom and pan so everything currently drawn fits in the stage, with a little breathing room.
+   * `minZoom` stops a wide diagram shrinking past legibility; what then overflows is anchored at
+   * its left — the focus — and the rest is a pan away. Returns false if the stage has no size yet.
+   */
+  private fitToView(maxZoom = MAX_ZOOM, minZoom = MIN_ZOOM): boolean {
+    if (!this.currentBounds || !this.svg) return false;
     const rect = this.svg.getBoundingClientRect();
     const { minX, minY, maxX, maxY } = this.currentBounds;
     const w = maxX - minX;
     const h = maxY - minY;
-    if (w <= 0 || h <= 0 || rect.width === 0 || rect.height === 0) return;
+    if (w <= 0 || h <= 0 || rect.width === 0 || rect.height === 0) return false;
     const PADDING = 48;
     const scale = Math.min((rect.width - PADDING) / w, (rect.height - PADDING) / h);
-    this.zoom = Math.min(maxZoom, Math.max(MIN_ZOOM, scale));
-    this.panTo((minX + maxX) / 2, (minY + maxY) / 2);
+    this.zoom = Math.min(maxZoom, Math.max(minZoom, scale));
+    const visibleW = (rect.width - PADDING) / this.zoom;
+    const centreX = w > visibleW ? minX + visibleW / 2 : (minX + maxX) / 2;
+    this.panTo(centreX, (minY + maxY) / 2);
+    return true;
+  }
+
+  /** The fit a new focus or comparison arrives with. Lanes keep a phone-legible floor. */
+  private fitNow(): boolean {
+    const narrow = window.matchMedia("(max-width: 700px)").matches;
+    const done = this.fitToView(1, this.compare && narrow ? 0.5 : MIN_ZOOM);
+    if (done) this.fitPending = false;
+    return done;
   }
 
   // ── Keyboard navigation ──────────────────────────────────────────────────
@@ -824,7 +899,7 @@ export class RelationsView extends ItemView {
     for (const edge of layout.edges) this.drawEdge(edge, byId, knownOrder, null);
     for (const node of layout.nodes) this.drawNode(node, knownOrder, null);
 
-    this.applyTransform();
+    if (!(this.fitPending && this.fitNow())) this.applyTransform();
     this.updateSearchHighlight();
   }
 
@@ -856,7 +931,7 @@ export class RelationsView extends ItemView {
     for (const edge of layout.edges) this.drawEdge(edge, byId, knownOrder, pathEdges);
     for (const node of layout.nodes) this.drawNode(node, knownOrder, pathNodes);
 
-    this.applyTransform();
+    if (!(this.fitPending && this.fitNow())) this.applyTransform();
     this.updateSearchHighlight();
   }
 

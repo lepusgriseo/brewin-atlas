@@ -1,16 +1,23 @@
-// The data-problems report. Read-only by design — it names the note and, where it can, what the
-// value probably should have been, then gets out of the way.
+// The data-problems report. It never writes on its own: it names the note, says what the value
+// probably should have been where it can tell, and offers to place it on the map — where the
+// user sees the spot and saves it themselves.
 
 import { App, Modal, Notice, TFile } from "obsidian";
 
 import { formatCoord } from "./coords";
 import { ISSUE_HEADINGS, Issue, IssueKind, isBlocking } from "./health";
 
+export interface HealthActions {
+  copy: (text: string) => void;
+  /** Open the map to put this note in place; a suggested fix is where the marker starts. */
+  place: (issue: Issue) => void;
+}
+
 export class HealthModal extends Modal {
   constructor(
     app: App,
     private issues: Issue[],
-    private onCopy: (text: string) => void
+    private actions: HealthActions
   ) {
     super(app);
   }
@@ -51,7 +58,7 @@ export class HealthModal extends Modal {
     const actions = contentEl.createDiv({ cls: "brewin-atlas-health-actions" });
     const copy = actions.createEl("button", { text: "Copy as a list" });
     copy.addEventListener("click", () => {
-      this.onCopy(
+      this.actions.copy(
         this.issues.map((i) => `- [[${i.title}]] — ${i.detail.replace(/`/g, "")}`).join("\n")
       );
       new Notice("Atlas health report copied");
@@ -74,18 +81,29 @@ export class HealthModal extends Modal {
     row.createSpan({ cls: "brewin-atlas-health-detail", text: issue.detail.replace(/`/g, "") });
 
     if (issue.suggestion) {
-      // Offered as text to copy rather than a button that writes. The sign of Prudhoe Bay's
-      // longitude was lost along with its decimal point, so a confident automatic fix would put
-      // an Alaskan oil field in Siberia.
+      // Never written straight back. The sign of Prudhoe Bay's longitude was lost along with its
+      // decimal point, so a confident automatic fix would put an Alaskan oil field in Siberia —
+      // which is why "Check on map" shows the spot before anything is saved.
       const fix = row.createDiv({ cls: "brewin-atlas-health-fix" });
       const value = formatCoord(issue.suggestion);
       fix.createSpan({ text: "probably " });
       const code = fix.createEl("code", { text: value });
       code.addEventListener("click", () => {
-        this.onCopy(value);
+        this.actions.copy(value);
         new Notice(`Copied ${value}`);
       });
       code.setAttr("aria-label", "Copy this coordinate");
+    }
+
+    if (isBlocking(issue.kind)) {
+      const place = row.createEl("button", {
+        cls: "brewin-atlas-health-place",
+        text: issue.suggestion ? "Check on map" : "Place on map",
+      });
+      place.addEventListener("click", () => {
+        this.close();
+        this.actions.place(issue);
+      });
     }
   }
 

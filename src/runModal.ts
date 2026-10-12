@@ -4,7 +4,7 @@
 // takes a minute or two, and "Discovered 152 candidate article(s)" is exactly the sort
 // of thing that tells you it is working.
 
-import { App, Modal, Notice, Setting, setIcon } from "obsidian";
+import { App, Modal, Notice, Setting } from "obsidian";
 
 import { isoDate } from "./dates";
 import { BrewinAtlasSettings } from "./settings";

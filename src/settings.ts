@@ -153,14 +153,21 @@ export interface BrewinAtlasSettings {
   clusterRadius: number;
 
   // ── Writes ─────────────────────────────────────────────────────────────────
-  /** Whether pins can be dragged to rewrite their note's coordinates. */
+  /**
+   * Whether pins can be dragged to rewrite their note's coordinates. Desktop only: on a phone, a
+   * pan that happens to start on a pin would move the place and rewrite its note.
+   */
   dragToMove: boolean;
   /** Searched for `<Kind> Template.md` when a new place is created. */
   templateFolder: string;
 
-  // ── Persisted view state ───────────────────────────────────────────────────
-  lastCentre: { lat: number; lon: number } | null;
-  lastZoom: number | null;
+  // ── Housekeeping ───────────────────────────────────────────────────────────
+  /**
+   * Set when the user chose to keep Brewin Links and Brewin Intel running alongside Atlas, so the
+   * offer to switch them off is not repeated. (The map's position is per device, in local
+   * storage: written here it rode along with every sync and clobbered settings changed elsewhere.)
+   */
+  legacyPluginsKept: boolean;
 
   // ── Home ───────────────────────────────────────────────────────────────────
   /** Land on the stats homepage when the view opens, rather than straight on the map. */
@@ -226,7 +233,7 @@ export interface BrewinAtlasSettings {
   settingsVersion: number;
 }
 
-export const SETTINGS_VERSION = 2;
+export const SETTINGS_VERSION = 3;
 
 /**
  * Compare's defaults, tuned on the real world graph (1,991 notes, 2026-09-21).
@@ -308,8 +315,7 @@ export const DEFAULT_SETTINGS: BrewinAtlasSettings = {
   dragToMove: true,
   templateFolder: "_Template",
 
-  lastCentre: null,
-  lastZoom: null,
+  legacyPluginsKept: false,
 
   showHomeOnOpen: true,
 
@@ -424,6 +430,14 @@ export function migrateSettings(
     isolationIgnoreFolders: [...ANALYTICS_DEFAULTS.isolationIgnoreFolders],
     ...(loaded?.analytics ?? {}),
   };
+  // Version 3: "connections" became "all connections". The map now lights up a tapped pin's own
+  // connections and keeps the rest clean, so a switch left on under the old meaning would bring
+  // back the cobweb the change exists to remove.
+  if (fromVersion < 3) merged.edgesEnabled = false;
+  // The viewport moved to per-device local storage (main.ts copies it across before this runs).
+  const legacy = merged as Partial<Record<"lastCentre" | "lastZoom", unknown>>;
+  delete legacy.lastCentre;
+  delete legacy.lastZoom;
   merged.settingsVersion = SETTINGS_VERSION;
   return merged;
 }

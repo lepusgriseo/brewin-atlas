@@ -16,19 +16,22 @@ export class HubLayer {
   private renderer = L.canvas({ padding: 0.3 });
 
   constructor(
-    private map: L.Map,
+    map: L.Map,
     private events: HubLayerEvents
   ) {
     this.group = L.layerGroup().addTo(map);
   }
 
-  render(hubs: Hub[]): void {
+  /** Draw `hubs`; those in `emphasised` — a tapped pin's own — at full strength. */
+  render(hubs: Hub[], emphasised: Hub[] = []): void {
     this.group.clearLayers();
     if (hubs.length === 0) return;
 
     const colour = getComputedStyle(document.body).getPropertyValue("--text-accent").trim() || "#7c8cf8";
+    const strong = new Set(emphasised);
 
     for (const hub of hubs) {
+      const bold = strong.has(hub);
       for (const member of hub.members) {
         L.polyline(
           [
@@ -38,10 +41,10 @@ export class HubLayer {
           {
             renderer: this.renderer,
             color: colour,
-            weight: 1,
+            weight: bold ? 2 : 1,
             // Faint on purpose. These are context for the pins, and a spoke that competes with
-            // a pin for attention has the priority backwards.
-            opacity: 0.35,
+            // a pin for attention has the priority backwards — unless it is the answer to a tap.
+            opacity: bold ? 0.9 : 0.35,
             interactive: false,
           }
         ).addTo(this.group);
@@ -49,7 +52,7 @@ export class HubLayer {
 
       const marker = L.marker([hub.coord.lat, hub.coord.lon], {
         icon: L.divIcon({
-          className: "brewin-atlas-hub",
+          className: "brewin-atlas-hub" + (bold ? " is-emphasised" : ""),
           // The outer span is rotated into a diamond; the inner one is rotated back so the
           // count stays upright.
           html: `<span class="brewin-atlas-hub-shape"><i>${hub.members.length}</i></span>`,

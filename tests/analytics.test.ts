@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { betweenness, communities, components, cutPoints, degreeRanking, suggestedLinks } from "../src/analytics";
+import { betweenness, communities, components, cutPoints, degreeRanking, formatShare, routeShare, suggestedLinks } from "../src/analytics";
 import { FrontmatterLinkInput, NoteInput } from "../src/connections/types";
 import { buildWorldGraph } from "../src/worldGraph";
 
@@ -258,4 +258,13 @@ test("suggestions: a note everything touches proves nothing, so it is not counte
   // Rome and Venice share Italy, Latin and Commodities — but only two that mean anything.
   assert.deepEqual(suggestedLinks(g, { limit: 5, minShared: 3, hubCutoff: 3 }), []);
   assert.equal(suggestedLinks(g, { limit: 5, minShared: 3, hubCutoff: 10 }).length, 1);
+});
+
+test("a betweenness score reads as a share of all routes", () => {
+  // The UK in the real vault: 695,506 of the 2,864,421 pairs among 2,395 notes.
+  assert.equal(formatShare(routeShare(695_506, 2_395)), "24%");
+  assert.equal(formatShare(routeShare(97_035, 2_395)), "3.4%");
+  assert.equal(formatShare(routeShare(10, 2_395)), "<0.1%");
+  assert.equal(formatShare(routeShare(0, 2_395)), "0%");
+  assert.equal(routeShare(5, 2), 0, "no pairs, no share — never a division by zero");
 });

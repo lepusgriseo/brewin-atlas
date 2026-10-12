@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { buildHubs, spokeCount } from "../src/hubs";
+import { buildHubs, connectionsToDraw, hubsOf, spokeCount } from "../src/hubs";
 import { LinkValue, Pin } from "../src/types";
 
 function pin(title: string, lat: number, lon: number, fields: Record<string, string[]>): Pin {
@@ -100,4 +100,35 @@ test("hubs redraw from whatever pins are passed, so filtering changes them", () 
   // Filtering to just the Arctic leaves ExxonMobil with one member and no hub at all.
   const filtered = PINS.filter((p) => p.title === "Prudhoe Bay");
   assert.equal(buildHubs(filtered, OPTS).length, 0);
+});
+
+test("a pin's hubs are the groups it belongs to", () => {
+  const hubs = buildHubs(PINS, OPTS);
+  // Chevron partners Tengiz but operates Agbami: two different claims, so no shared hub.
+  assert.deepEqual(hubsOf(hubs, "51_Atlas/Tengiz Field.md").map((h) => h.label), ["ExxonMobil"]);
+  assert.deepEqual(hubsOf(hubs, "51_Atlas/Lonely Field.md"), [], "a value nobody else shares is not a hub");
+});
+
+test("an unfiltered map draws nothing until a pin is tapped", () => {
+  const hubs = buildHubs(PINS, OPTS);
+  const idle = connectionsToDraw(hubs, { showAll: false, filtered: false, selected: null });
+  assert.deepEqual([idle.hubs.length, idle.lit], [0, null]);
+
+  const tapped = connectionsToDraw(hubs, { showAll: false, filtered: false, selected: "51_Atlas/Prudhoe Bay.md" });
+  assert.deepEqual(tapped.hubs.map((h) => h.label), ["ExxonMobil"]);
+  assert.deepEqual([...tapped.lit!].sort(), ["51_Atlas/Prudhoe Bay.md", "51_Atlas/Tengiz Field.md"]);
+});
+
+test("a filtered map, or 'all connections', draws every hub among what is shown", () => {
+  const hubs = buildHubs(PINS, OPTS);
+  assert.equal(connectionsToDraw(hubs, { showAll: false, filtered: true, selected: null }).hubs.length, hubs.length);
+  const all = connectionsToDraw(hubs, { showAll: true, filtered: false, selected: "51_Atlas/Prudhoe Bay.md" });
+  assert.equal(all.hubs.length, hubs.length);
+  assert.deepEqual(all.selected.map((h) => h.label), ["ExxonMobil"], "the tapped pin's own still stand out");
+});
+
+test("a pin with no shared values lights nothing up", () => {
+  const hubs = buildHubs(PINS, OPTS);
+  const r = connectionsToDraw(hubs, { showAll: false, filtered: false, selected: "51_Atlas/Lonely Field.md" });
+  assert.deepEqual([r.hubs.length, r.lit], [0, null]);
 });

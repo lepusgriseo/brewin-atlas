@@ -1,4 +1,5 @@
-import { App, Notice, Plugin, TFile, WorkspaceLeaf } from "obsidian";
+import { App, Notice, Platform, Plugin, TFile, WorkspaceLeaf } from "obsidian";
+import { isShown } from "../visibility";
 import { ConnectionsSettings } from "./settings";
 import { GraphStore } from "./graphStore";
 import { TextStore } from "./textStore";
@@ -27,6 +28,7 @@ export class ConnectionsController {
   readonly textStore: TextStore;
   readonly linkWriter: LinkWriter;
   private refreshQueued = false;
+  private legacyRegistered = false;
 
   constructor(
     private readonly host: Plugin,
@@ -47,10 +49,8 @@ export class ConnectionsController {
     // that type too lets such a leaf reopen — but only when Links is no longer enabled, since two
     // plugins may not register the same view type.
     const enabled = (app as unknown as { plugins?: { enabledPlugins?: Set<string> } }).plugins?.enabledPlugins;
-    if (!enabled?.has("brewin-links")) {
-      host.registerView(LEGACY_CONNECTIONS_VIEW_TYPE, (leaf: WorkspaceLeaf) => new ConnectionsView(leaf, this));
-    }
-    host.addRibbonIcon("network", "Brewin: connections", () => void this.activateConnections());
+    if (!enabled?.has("brewin-links")) this.registerLegacyView();
+    // No ribbon icon of its own: Atlas has one way in, its home screen, where Connections is a tile.
     this.registerCommands();
 
     // A vault edit can add or remove a link, so the cached graph is no longer trustworthy.
@@ -80,10 +80,29 @@ export class ConnectionsController {
     host.registerEvent(app.workspace.on("active-leaf-change", () => this.refreshViews()));
 
     // `resolvedLinks` is empty at onload, so the text index waits for Obsidian to finish its
-    // own pass before reading 2,700 files. Graph features are live long before this completes.
+    // own pass before reading the vault. Graph features are live long before this completes.
+    // On a phone it waits for first use instead: reading every note at each start costs battery
+    // and a sluggish first minute, for similar-notes and text bridges that most visits never open.
     app.workspace.onLayoutReady(() => {
-      if (this.settings.indexOnStartup) void this.textStore.build();
+      if (this.settings.indexOnStartup && !Platform.isMobile) void this.textStore.build();
     });
+  }
+
+  /** Start reading note text if nothing has yet — the first time a feature needs it. */
+  ensureTextIndex(): void {
+    const p = this.textStore.progress;
+    if (!p.ready && !p.building) void this.textStore.build();
+  }
+
+  /** Reopen panels saved by the old Brewin Links plugin as this view — possible once Links is off. */
+  registerLegacyView(): void {
+    if (this.legacyRegistered) return;
+    try {
+      this.host.registerView(LEGACY_CONNECTIONS_VIEW_TYPE, (leaf: WorkspaceLeaf) => new ConnectionsView(leaf, this));
+      this.legacyRegistered = true;
+    } catch {
+      // Still registered by Brewin Links, which has not finished unloading: next start, then.
+    }
   }
 
   private registerCommands(): void {
@@ -151,6 +170,7 @@ export class ConnectionsController {
     const paths = kShortestPaths(graph, from, to, opts);
 
     // No route through the links themselves — fall back to what the notes actually talk about.
+    if (paths.length === 0) this.ensureTextIndex();
     const bridges = paths.length === 0 ? this.textStore.bridges(from, to, 8) : [];
 
     await this.activateConnections();
@@ -182,7 +202,8 @@ export class ConnectionsController {
 
   async openSuggestions(file: TFile): Promise<void> {
     if (!this.textStore.progress.ready) {
-      new Notice("Still reading the vault — try again in a moment.");
+      this.ensureTextIndex();
+      new Notice("Reading your notes for the first time — try again in a moment.");
       return;
     }
     const suggestions = await this.computeSuggestions(file);
@@ -199,9 +220,13 @@ export class ConnectionsController {
     await workspace.revealLeaf(leaf);
   }
 
+  /** Redraw the panel if it is on screen; in a closed drawer or sidebar it waits until opened. */
   refreshViews(): void {
     for (const leaf of this.app.workspace.getLeavesOfType(CONNECTIONS_VIEW_TYPE)) {
-      if (leaf.view instanceof ConnectionsView) leaf.view.render();
+      const view = leaf.view;
+      if (!(view instanceof ConnectionsView)) continue;
+      if (isShown(view.containerEl)) view.render();
+      else view.stale = true;
     }
   }
 

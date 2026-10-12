@@ -5,9 +5,9 @@
 // coverage.ts, trends.ts, gaps.ts, cooccurrence.ts). It grew out of the Brewin Intel dashboard,
 // which is now its News tab — hence the `brewin-atlas-intel-*` class names throughout.
 
-import { ItemView, Notice, TFile, WorkspaceLeaf, setIcon } from "obsidian";
+import { ItemView, Notice, Platform, TFile, WorkspaceLeaf, setIcon } from "obsidian";
 
-import { betweenness, communities, components, cutPoints, degreeRanking, suggestedLinks } from "./analytics";
+import { betweenness, communities, components, cutPoints, degreeRanking, formatShare, routeShare, suggestedLinks } from "./analytics";
 import { PROBLEM_TEXT, articleProblems, byNewest, within } from "./article";
 import { MissingTarget, NoteRecord, fieldFill, missingTargets, staleNotes, thinNotes } from "./coverage";
 import { briefingPrompt, connectionPrompt, existingFor, subjectsFrom } from "./briefing";
@@ -15,6 +15,7 @@ import { coOccurring } from "./cooccurrence";
 import { isoDate, relativeDays } from "./dates";
 import { neverCovered, quietWatches } from "./gaps";
 import type BrewinAtlasPlugin from "./main";
+import { whenShown } from "./visibility";
 import { movers } from "./trends";
 import { Article, ENTITY_KIND_LABELS, Entity, EntityKind } from "./feedTypes";
 import { RunDigestModal } from "./runModal";
@@ -55,12 +56,29 @@ export class AnalyticsView extends ItemView {
   }
 
   async onOpen(): Promise<void> {
+    const shown = whenShown(this.containerEl, () => this.onResize());
+    this.register(() => shown.disconnect());
     this.render();
   }
 
   /** Today, as the pure modules want it. Read once per render so a section cannot disagree. */
   private today(): string {
     return isoDate(new Date()) ?? "1970-01-01";
+  }
+
+  /** Set by the plugin when a refresh arrived while this view was out of sight. */
+  stale = false;
+
+  /** Drawn late: a refresh that arrived while this tab was hidden. */
+  onResize(): void {
+    if (!this.stale) return;
+    this.stale = false;
+    this.render();
+  }
+
+  /** What the plugin calls after a vault change. */
+  redraw(): void {
+    this.render();
   }
 
   render(): void {
@@ -80,10 +98,12 @@ export class AnalyticsView extends ItemView {
   }
 
   private renderTabs(root: HTMLElement, current: AnalyticsTab): void {
+    // One row that scrolls sideways on a phone, where four tabs do not fit and News fell off the edge.
     const bar = root.createDiv({ cls: "brewin-atlas-analytics-tabs" });
     for (const tab of TABS) {
       const btn = bar.createEl("button", { cls: "brewin-atlas-analytics-tab" });
       btn.toggleClass("is-active", tab.id === current);
+      if (tab.id === current) requestAnimationFrame(() => btn.scrollIntoView({ block: "nearest", inline: "nearest" }));
       setIcon(btn.createSpan({ cls: "brewin-atlas-analytics-tab-icon" }), tab.icon);
       btn.createSpan({ text: tab.label });
       btn.addEventListener("click", () => {
@@ -166,7 +186,10 @@ export class AnalyticsView extends ItemView {
     for (const node of betweenness(graph, { ...scope, limit: a.rows })) {
       const row = between.createDiv({ cls: "brewin-atlas-intel-row" });
       this.noteLink(row, node.title, node.id, "brewin-atlas-intel-row-name");
-      row.createSpan({ cls: "brewin-atlas-intel-row-meta", text: Math.round(node.score).toLocaleString() });
+      // A share of all routes, not the raw score: "695,506" meant nothing; "24% of routes" does.
+      const share = formatShare(routeShare(node.score, graph.nodes.size));
+      const meta = row.createSpan({ cls: "brewin-atlas-intel-row-meta", text: `${share} of routes` });
+      meta.setAttr("aria-label", `On ${share} of the shortest routes between two notes (${Math.round(node.score).toLocaleString()} of them)`);
     }
 
     const themes = this.section(root, "Clusters", "Groups that link each other more than anything else");
@@ -214,7 +237,7 @@ export class AnalyticsView extends ItemView {
       root,
       "Nothing links these",
       a.isolationIgnoreFolders.length > 0
-        ? `Ignoring ${a.isolationIgnoreFolders.length} folder${a.isolationIgnoreFolders.length === 1 ? "" : "s"} that are standalone by design`
+        ? `Ignoring ${a.isolationIgnoreFolders.length} folder${a.isolationIgnoreFolders.length === 1 ? " that is" : "s that are"} standalone by design`
         : "Notes nobody can arrive at"
     );
     if (islands.isolated.length === 0) this.empty(alone, "Every note is connected to something.");
@@ -306,11 +329,16 @@ export class AnalyticsView extends ItemView {
     for (const pair of pairs) {
       const row = body.createDiv({ cls: "brewin-atlas-intel-row brewin-atlas-analytics-pair" });
       const head = row.createDiv({ cls: "brewin-atlas-analytics-pair-head" });
-      this.noteLink(head, pair.aTitle, pair.a, "brewin-atlas-intel-row-name");
-      head.createSpan({ cls: "brewin-atlas-intel-joiner", text: "+" });
-      this.noteLink(head, pair.bTitle, pair.b, "brewin-atlas-intel-row-name");
-      head.createSpan({
-        cls: "brewin-atlas-intel-row-meta",
+      const names = head.createDiv({ cls: "brewin-atlas-pair-names" });
+      this.noteLink(names, pair.aTitle, pair.a, "brewin-atlas-intel-row-name");
+      names.createSpan({ cls: "brewin-atlas-intel-joiner", text: "+" });
+      this.noteLink(names, pair.bTitle, pair.b, "brewin-atlas-intel-row-name");
+      // Acting on a suggestion used to mean opening a note and typing the link by hand.
+      const link = head.createEl("button", { cls: "brewin-atlas-pair-link", text: "Link" });
+      link.setAttr("aria-label", `Add [[${pair.bTitle}]] to ${pair.aTitle}'s ${this.plugin.connections.settings.insertHeading || "Related"} section`);
+      link.addEventListener("click", () => void this.linkPair(pair.a, pair.aTitle, pair.b, pair.bTitle, link));
+      row.createDiv({
+        cls: "brewin-atlas-intel-row-meta brewin-atlas-pair-meta",
         text: `${pair.shared.length} shared · ${Math.round(pair.overlap * 100)}% overlap`,
       });
       const chips = row.createDiv({ cls: "brewin-atlas-intel-chips" });
@@ -321,6 +349,21 @@ export class AnalyticsView extends ItemView {
 
     const feed = this.section(root, "Named together in the feed", "What the news links that the vault does not");
     this.renderCoOccurring(feed, this.plugin.feedStore.snapshot().articles);
+  }
+
+  /**
+   * Write the suggested link through Connections' link writer, so it lands where every other link
+   * Atlas writes does (the note's "Related" section, by default) and in the vault's own link style.
+   */
+  private async linkPair(a: string, aTitle: string, b: string, bTitle: string, button: HTMLElement): Promise<void> {
+    button.setAttr("disabled", "true");
+    const result = await this.plugin.connections.linkWriter.insert(a, b);
+    if (result === "written") new Notice(`Linked ${aTitle} → ${bTitle}`);
+    else if (result === "already-linked") new Notice(`${aTitle} already links to ${bTitle}`);
+    else {
+      new Notice(`Could not link ${aTitle} → ${bTitle}`);
+      button.removeAttribute("disabled");
+    }
   }
 
   // ── Graph-tab helpers ──────────────────────────────────────────────────────
@@ -349,7 +392,13 @@ export class AnalyticsView extends ItemView {
 
     for (const [folder, members] of groups.slice(0, rows)) {
       const row = body.createDiv({ cls: "brewin-atlas-intel-row" });
-      row.createSpan({ cls: "brewin-atlas-intel-row-name", text: folder });
+      // The folder's own name and the one it sits in; the whole path, which wrapped to five lines
+      // on a phone, is the tooltip.
+      const parts = folder.split("/");
+      const name = row.createDiv({ cls: "brewin-atlas-intel-row-name brewin-atlas-folder-name" });
+      name.createDiv({ text: parts[parts.length - 1] || folder });
+      if (parts.length > 1) name.createDiv({ cls: "brewin-atlas-folder-parent", text: `in ${parts[parts.length - 2]}` });
+      name.setAttr("aria-label", folder);
       row.createSpan({ cls: "brewin-atlas-intel-row-meta", text: `${members.length}` });
       const chips = row.createDiv({ cls: "brewin-atlas-intel-chips" });
       for (const path of members.slice(0, 8)) {
@@ -455,7 +504,9 @@ export class AnalyticsView extends ItemView {
       new CaptureUrlModal(this.app, (url) => void this.plugin.captureUrl(url)).open();
     });
 
-    if (this.plugin.settings.script.enabled) {
+    // The digest script runs a local Python process, which only a desktop can do: on a phone the
+    // button could only ever say so.
+    if (this.plugin.settings.script.enabled && Platform.isDesktopApp) {
       const blocked = unavailableReason();
       button("Fetch articles", "download", () => {
         if (blocked) {
@@ -576,7 +627,7 @@ export class AnalyticsView extends ItemView {
       row.createSpan({ cls: "brewin-atlas-intel-joiner", text: "+" });
       this.noteLink(row, p.labelB, this.plugin.pathForEntity(p.b));
       row.createSpan({ cls: "brewin-atlas-intel-row-meta", text: `${p.count} articles` });
-      this.copyButton(row, "ask", () => connectionPrompt(p.labelA, p.labelB, p.examples));
+      this.copyButton(row, "Copy prompt", () => connectionPrompt(p.labelA, p.labelB, p.examples));
     }
   }
 

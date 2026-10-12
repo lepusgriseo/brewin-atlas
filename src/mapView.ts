@@ -1,10 +1,11 @@
 // The map itself — an ItemView in the main workspace, because the map is the point of the
 // plugin rather than a companion to the note you happen to have open.
 
-import { Debouncer, ItemView, Menu, Notice, setIcon, TFile, WorkspaceLeaf, debounce } from "obsidian";
+import { Debouncer, ItemView, Menu, Notice, Platform, setIcon, TFile, WorkspaceLeaf, debounce } from "obsidian";
 import * as L from "leaflet";
 
 import { categoryLabel } from "./categories";
+import { formatCoord } from "./coords";
 import { buildFacetsFor, emptyFilterState, toggleSelection } from "./facets";
 import { applyFilters } from "./filter";
 import { focusCandidates } from "./graph";
@@ -12,13 +13,14 @@ import { FilterPanel } from "./filterPanel";
 import { HomeView } from "./homeView";
 import { computeHomeStats } from "./homeStats";
 import { HubLayer } from "./hubLayer";
-import { buildHubs, spokeCount } from "./hubs";
+import { buildHubs, connectionsToDraw, spokeCount } from "./hubs";
 import type BrewinAtlasPlugin from "./main";
+import { whenShown } from "./visibility";
 import { NotePickerModal } from "./notePickerModal";
 import { PinLayer } from "./pinLayer";
 import { SkeletonLayer } from "./skeleton";
 import { AtlasTileLayer } from "./tileLayer";
-import { FilterState, Pin } from "./types";
+import { Coord, FilterState, Pin } from "./types";
 
 type ViewMode = "home" | "map";
 
@@ -26,6 +28,23 @@ export const ATLAS_VIEW_TYPE = "brewin-atlas-map";
 
 const WORLD_CENTRE: L.LatLngExpression = [25, 10];
 const WORLD_ZOOM = 2;
+/** Close enough to read a city's pins apart, when search lands on one. */
+const REVEAL_ZOOM = 12;
+
+/** Putting a note somewhere: tap the map to move the marker, then save. */
+export interface Placing {
+  /** What is being placed, as a sentence would say it: "LA PLATA", "the new place". */
+  title: string;
+  /** Where the marker starts — a suggested fix to confirm — or null for the middle of the screen. */
+  start: Coord | null;
+  onSave: (coord: Coord) => void;
+}
+
+const PLACING_PIN = `<svg viewBox="0 0 24 34" width="26" height="36" aria-hidden="true">
+<path d="M12 0C5.7 0 .6 5.1.6 11.4.6 20 12 34 12 34s11.4-14 11.4-22.6C23.4 5.1 18.3 0 12 0z"
+      fill="var(--interactive-accent)" stroke="var(--background-primary)" stroke-width="1.5"/>
+<circle cx="12" cy="11.2" r="4" fill="var(--background-primary)"/>
+</svg>`;
 
 export class AtlasMapView extends ItemView {
   private map: L.Map | null = null;
@@ -38,6 +57,13 @@ export class AtlasMapView extends ItemView {
   private statusEl: HTMLElement | null = null;
   private state: FilterState;
   private hubSpokes = 0;
+  /** Pins the filters currently let through, and the hop filter's own highlight. */
+  private visible: Pin[] = [];
+  private filterHighlight: Set<string> | null = null;
+  /** The pin whose card is open. Its connections are the ones drawn on a clean map. */
+  private selected: string | null = null;
+  /** Set by the plugin when a refresh arrived while this view was out of sight. */
+  stale = false;
 
   // ── Filter drawer (narrow screens) ──────────────────────────────────────────
   //
@@ -49,8 +75,13 @@ export class AtlasMapView extends ItemView {
   private backdropEl: HTMLElement | null = null;
   private panelToggleBtn: HTMLElement | null = null;
   private panelOpen = false;
-  /** A drag fires `moveend` continuously; without this every frame would hit disk. */
+  /** A drag fires `moveend` continuously; without this every frame would hit storage. */
   private persistViewport: Debouncer<[], void>;
+
+  // ── Placing a note ─────────────────────────────────────────────────────────
+  private placing: Placing | null = null;
+  private placingMarker: L.Marker | null = null;
+  private placingEl: HTMLElement | null = null;
 
   // ── Home ───────────────────────────────────────────────────────────────────
   private mode: ViewMode;
@@ -58,6 +89,9 @@ export class AtlasMapView extends ItemView {
   private homeEl: HTMLElement | null = null;
   private bodyEl: HTMLElement | null = null;
   private homeBtn: HTMLElement | null = null;
+  /** The header's search, hidden on the home screen, which has its own; the spacer takes its room. */
+  private headerSearch: HTMLElement | null = null;
+  private headerSpacer: HTMLElement | null = null;
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -65,7 +99,7 @@ export class AtlasMapView extends ItemView {
   ) {
     super(leaf);
     this.state = emptyFilterState(plugin.settings.defaultHops);
-    this.persistViewport = debounce(() => void this.saveViewport(), 800, false);
+    this.persistViewport = debounce(() => this.saveViewport(), 800, false);
     this.mode = plugin.settings.showHomeOnOpen ? "home" : "map";
   }
 
@@ -97,6 +131,10 @@ export class AtlasMapView extends ItemView {
       },
       onViewMap: () => this.setMode("map"),
       onViewHealth: () => this.plugin.showHealthReport(),
+      onSearch: () => this.plugin.openSearch(),
+      onOpenRelations: () => void this.plugin.activateRelationsView(),
+      onOpenAnalytics: () => void this.plugin.activateAnalyticsView(),
+      onOpenConnections: () => void this.plugin.connections.activateConnections(),
     });
 
     const body = root.createDiv({ cls: "brewin-atlas-body" });
@@ -106,7 +144,11 @@ export class AtlasMapView extends ItemView {
     this.backdropEl.addEventListener("click", () => this.togglePanel(false));
     const panelEl = body.createDiv({ cls: "brewin-atlas-panel" });
     this.panelEl = panelEl;
-    const mapEl = body.createDiv({ cls: "brewin-atlas-map" });
+    // The map and what floats over it share a positioned box, so the placing banner covers the
+    // map and never the filter sidebar beside it.
+    const wrap = body.createDiv({ cls: "brewin-atlas-map-wrap" });
+    const mapEl = wrap.createDiv({ cls: "brewin-atlas-map" });
+    this.placingEl = wrap.createDiv({ cls: "brewin-atlas-placing is-hidden" });
     this.statusEl = root.createDiv({ cls: "brewin-atlas-status" });
 
     this.panel = new FilterPanel(panelEl, this.plugin.settings, {
@@ -134,15 +176,21 @@ export class AtlasMapView extends ItemView {
     });
 
     const s = this.plugin.settings;
+    const start = this.plugin.viewport();
     this.map = L.map(mapEl, {
-      center: s.lastCentre ? [s.lastCentre.lat, s.lastCentre.lon] : WORLD_CENTRE,
-      zoom: s.lastZoom ?? WORLD_ZOOM,
+      center: start ? [start.centre.lat, start.centre.lon] : WORLD_CENTRE,
+      zoom: start?.zoom ?? WORLD_ZOOM,
       worldCopyJump: true,
       zoomControl: true,
       attributionControl: true,
       // Leaflet's default is a bouncy 'wheel zooms a whole level'; this feels closer to every
       // other map the user touches.
       wheelPxPerZoomLevel: 120,
+      // Leaflet turns a long press into a right-click only for mobile Safari, which it recognises
+      // by the user agent. Obsidian's iPhone app is a web view whose agent lacks that token, so
+      // without this a long press on the map or on a pin did nothing at all. Android's web view
+      // fires the event itself, and simulating it there too would open every menu twice.
+      tapHold: Platform.isIosApp,
     });
 
     // Order matters: the skeleton is the bottom layer, tiles cover it when they arrive, pins
@@ -161,16 +209,26 @@ export class AtlasMapView extends ItemView {
       },
     });
 
-    this.pinLayer = new PinLayer(this.app, this.map, s, {
+    this.pinLayer = new PinLayer(this.map, s, {
       onOpen: (path, newLeaf) => void this.openNote(path, newLeaf),
       onMoved: (path, lat, lon) => void this.plugin.writeCoord(path, lat, lon),
       onContext: (pin, event) => this.showPinMenu(pin, event),
+      onSelect: (path) => this.select(path),
+      onDeselect: (path) => {
+        if (this.selected === path) this.select(null);
+      },
+      onRelations: (path) => void this.plugin.showRelationsFor(path),
     });
 
     this.map.on("moveend zoomend", () => this.persistViewport());
     // Clustering depends on zoom, so the pins have to be rebuilt whenever it changes.
     this.map.on("zoomend", () => this.refresh());
     this.map.on("contextmenu", (e: L.LeafletMouseEvent) => this.showMapMenu(e));
+    // While placing, a tap on the map moves the marker. (Otherwise a tap on empty map closes the
+    // open card, and closing the card is what lets go of the selected pin.)
+    this.map.on("click", (e: L.LeafletMouseEvent) => {
+      if (this.placing) this.movePlacingMarker(e.latlng);
+    });
 
     // The skeleton is drawn to a canvas, which keeps pixels rather than CSS variables — a theme
     // switch would otherwise leave a light-coloured world under a dark UI.
@@ -189,12 +247,15 @@ export class AtlasMapView extends ItemView {
     // would render a 0×0 map that never recovers.
     this.resizeObserver = new ResizeObserver(() => this.map?.invalidateSize());
     this.resizeObserver.observe(mapEl);
+    const shown = whenShown(this.containerEl, () => this.onResize());
+    this.register(() => shown.disconnect());
 
     this.applyMode();
     this.refresh();
   }
 
   async onClose(): Promise<void> {
+    this.persistViewport.cancel();
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
     this.skeleton?.remove();
@@ -208,21 +269,52 @@ export class AtlasMapView extends ItemView {
     this.panelEl = null;
     this.backdropEl = null;
     this.panelToggleBtn = null;
+    this.placing = null;
+    this.placingMarker = null;
+    this.placingEl = null;
     this.home = null;
     this.homeEl = null;
     this.bodyEl = null;
     this.homeBtn = null;
+    this.headerSearch = null;
+    this.headerSpacer = null;
+  }
+
+  /** Drawn late: a refresh that arrived while this tab was hidden. */
+  onResize(): void {
+    if (!this.stale) return;
+    this.stale = false;
+    this.refresh();
+  }
+
+  /** What the plugin calls after a vault change. */
+  redraw(): void {
+    this.refresh();
   }
 
   // ── Home / map switching ────────────────────────────────────────────────
 
   private renderHeader(root: HTMLElement): void {
-    const header = root.createDiv({ cls: "brewin-atlas-header" });
+    const header = root.createDiv({ cls: "brewin-atlas-header brewin-atlas-map-header" });
     const brand = header.createDiv({ cls: "brewin-atlas-header-brand" });
     setIcon(brand.createSpan({ cls: "brewin-atlas-header-icon" }), "map");
     brand.createSpan({ cls: "brewin-atlas-header-title", text: "Atlas" });
 
-    header.createDiv({ cls: "brewin-atlas-header-spacer" });
+    // Shaped like a search box, because that is what it is: one search over every place and
+    // every topic, the same one the home screen and the command palette open.
+    const search = header.createEl("button", { cls: "brewin-atlas-search-box" });
+    setIcon(search.createSpan({ cls: "brewin-atlas-search-box-icon" }), "search");
+    search.createSpan({ cls: "brewin-atlas-search-box-text", text: "Find a place or topic…" });
+    search.setAttr("aria-label", "Find a place or topic");
+    search.addEventListener("click", () => this.plugin.openSearch());
+    this.headerSearch = search;
+    this.headerSpacer = header.createDiv({ cls: "brewin-atlas-header-spacer" });
+
+    const add = header.createEl("button", { cls: "brewin-atlas-header-btn" });
+    setIcon(add, "plus");
+    add.createSpan({ text: "Add place" });
+    add.setAttr("aria-label", "Add a place — put the marker where it goes, then name it");
+    add.addEventListener("click", () => void this.plugin.addPlace());
 
     // Only meaningful below the drawer breakpoint (atlas.css hides it entirely above that width,
     // where the panel is a normal, always-visible sidebar) and only in map mode, where the panel
@@ -242,6 +334,12 @@ export class AtlasMapView extends ItemView {
     this.backdropEl?.toggleClass("is-open", open);
   }
 
+  /** The launcher — what the ribbon icon opens. */
+  showHome(): void {
+    this.cancelPlacing();
+    this.setMode("home");
+  }
+
   private setMode(mode: ViewMode): void {
     this.mode = mode;
     this.applyMode();
@@ -256,6 +354,8 @@ export class AtlasMapView extends ItemView {
     this.bodyEl?.toggleClass("is-hidden", this.mode !== "map");
     this.statusEl?.toggleClass("is-hidden", this.mode !== "map");
     this.panelToggleBtn?.toggleClass("is-hidden", this.mode !== "map");
+    this.headerSearch?.toggleClass("is-hidden", this.mode === "home");
+    this.headerSpacer?.toggleClass("is-hidden", this.mode !== "home");
     // Leaving map mode with the drawer open would otherwise leave it open (and its backdrop
     // blocking taps) when the user comes back — home mode has nothing for it to filter anyway.
     if (this.mode !== "map") this.togglePanel(false);
@@ -273,7 +373,8 @@ export class AtlasMapView extends ItemView {
     const s = this.plugin.settings;
     const snapshot = this.plugin.store.snapshot();
     const stats = computeHomeStats(snapshot.pins, s.categories);
-    this.home.render(stats, snapshot.rejected.length);
+    const notes = [...this.plugin.graph().nodes.values()].filter((n) => n.real).length;
+    this.home.render(stats, snapshot.rejected.length, { notes, activeNote: this.app.workspace.getActiveFile()?.basename ?? null });
   }
 
   private addTiles(): void {
@@ -305,17 +406,13 @@ export class AtlasMapView extends ItemView {
       activePath: this.app.workspace.getActiveFile()?.path ?? null,
       hubCutoff: s.hubCutoff,
     });
+    this.visible = visible;
+    this.filterHighlight = highlighted;
+    // A pin the filters now hide is no longer selected.
+    if (this.selected && !visible.some((p) => p.path === this.selected)) this.selected = null;
 
-    this.pinLayer.render(visible);
-    this.pinLayer.setHighlight(highlighted);
-
-    // Hubs are built from the visible pins, so narrowing the map narrows the connections shown
-    // rather than leaving a fixed web that ignores the question being asked.
-    const hubs = s.edgesEnabled
-      ? buildHubs(visible, { fields: s.edgeFields, maxGroup: s.edgeMaxGroup })
-      : [];
-    this.hubLayer?.render(hubs);
-    this.hubSpokes = spokeCount(hubs);
+    this.pinLayer.render(visible, this.selected);
+    this.drawConnections();
 
     const facets = buildFacetsFor(
       snapshot.pins,
@@ -327,6 +424,30 @@ export class AtlasMapView extends ItemView {
     this.panel?.render(facets, this.state, this.focusTitle(), visible.length);
 
     this.setStatus(visible.length, snapshot.pins.length, snapshot.rejected.length);
+  }
+
+  /** A pin's card opened (`path`) or closed (`null`). Only the connections change, not the pins. */
+  private select(path: string | null): void {
+    if (this.selected === path) return;
+    this.selected = path;
+    this.drawConnections();
+  }
+
+  /**
+   * Hubs are built from the visible pins, so narrowing the map narrows the connections shown
+   * rather than leaving a fixed web that ignores the question being asked. On an unfiltered map
+   * only the tapped pin's own are drawn, unless "all connections" is on.
+   */
+  private drawConnections(): void {
+    const s = this.plugin.settings;
+    const hubs = buildHubs(this.visible, { fields: s.edgeFields, maxGroup: s.edgeMaxGroup });
+    const filtered = this.state.focusPath !== null || [...this.state.selections.values()].some((v) => v.size > 0);
+    const drawn = connectionsToDraw(hubs, { showAll: s.edgesEnabled, filtered, selected: this.selected });
+    this.hubLayer?.render(drawn.hubs, drawn.selected);
+    this.hubSpokes = spokeCount(drawn.hubs);
+    // The tapped pin's company stays bright and the rest recedes; with nothing tapped, the hop
+    // filter's own highlight applies.
+    this.pinLayer?.setHighlight(drawn.lit ?? this.filterHighlight);
   }
 
   private focusTitle(): string | null {
@@ -356,8 +477,14 @@ export class AtlasMapView extends ItemView {
     const s = this.plugin.settings;
     const toggle = this.statusEl.createEl("a", {
       cls: "brewin-atlas-status-toggle" + (s.edgesEnabled ? " is-on" : ""),
-      text: s.edgesEnabled ? `connections: ${this.hubSpokes}` : "connections",
+      text: s.edgesEnabled ? `all connections: ${this.hubSpokes}` : "all connections",
     });
+    toggle.setAttr(
+      "aria-label",
+      s.edgesEnabled
+        ? "Showing every connection on the map. Tap to show only a tapped pin's."
+        : "Tap a pin to see its connections, or tap here to show them all."
+    );
     toggle.addEventListener("click", (e) => {
       e.preventDefault();
       s.edgesEnabled = !s.edgesEnabled;
@@ -388,8 +515,26 @@ export class AtlasMapView extends ItemView {
     }
   }
 
-  focusNote(path: string): void {
-    this.pinLayer?.panTo(path);
+  /**
+   * Fly to a place and open its card — what search and "Show on map" land on. Filters that would
+   * hide it are cleared, rather than leaving the search pointing at an empty spot.
+   */
+  revealPin(path: string): void {
+    this.cancelPlacing();
+    this.setMode("map");
+    const pin = this.plugin.store.snapshot().pins.find((p) => p.path === path);
+    if (!pin || !this.map) {
+      new Notice("That note has no coordinates yet — the health report can place it.");
+      return;
+    }
+    if (!this.visible.some((p) => p.path === path)) {
+      this.state = emptyFilterState(this.plugin.settings.defaultHops);
+      new Notice("Filters cleared to show it");
+    }
+    this.selected = path;
+    this.map.setView([pin.coord.lat, pin.coord.lon], Math.max(this.map.getZoom(), REVEAL_ZOOM), { animate: false });
+    this.refresh();
+    this.pinLayer?.openCard(pin);
   }
 
   /**
@@ -401,6 +546,72 @@ export class AtlasMapView extends ItemView {
     this.state = { ...this.state, focusPath: path, hops };
     this.setMode("map");
     this.refresh();
+  }
+
+  // ── Placing a note ─────────────────────────────────────────────────────
+
+  /**
+   * Put a note on the map. Nothing is written until Save: a tap on a phone is too easy to get
+   * wrong, and one of the health report's suggested fixes — Prudhoe Bay's — lost its minus sign
+   * along with its decimal point and would land in Siberia.
+   */
+  startPlacing(placing: Placing): void {
+    this.cancelPlacing();
+    this.setMode("map");
+    const map = this.map;
+    if (!map) return;
+    this.placing = placing;
+    if (placing.start) map.setView([placing.start.lat, placing.start.lon], Math.max(map.getZoom(), 6), { animate: false });
+    const at = placing.start ?? { lat: map.getCenter().lat, lon: map.getCenter().lng };
+    this.placingMarker = L.marker([at.lat, at.lon], {
+      icon: L.divIcon({ className: "brewin-atlas-placing-marker", html: PLACING_PIN, iconSize: [26, 36], iconAnchor: [13, 36] }),
+      // Dragging the candidate is safe everywhere: nothing is written until Save.
+      draggable: true,
+      keyboard: false,
+      zIndexOffset: 1000,
+    }).addTo(map);
+    this.placingMarker.on("dragend", () => this.renderPlacingBar());
+    this.renderPlacingBar();
+  }
+
+  private movePlacingMarker(latlng: L.LatLng): void {
+    this.placingMarker?.setLatLng(latlng);
+    this.renderPlacingBar();
+  }
+
+  private renderPlacingBar(): void {
+    const el = this.placingEl;
+    const placing = this.placing;
+    const marker = this.placingMarker;
+    if (!el || !placing || !marker) return;
+    el.empty();
+    el.removeClass("is-hidden");
+    const at = marker.getLatLng();
+    el.createDiv({
+      cls: "brewin-atlas-placing-title",
+      text: placing.start ? `Is this where ${placing.title} is?` : `Where is ${placing.title}?`,
+    });
+    el.createDiv({
+      cls: "brewin-atlas-placing-hint",
+      text: `${placing.start ? "If not, tap" : "Tap"} the map to move the marker, then save. ${formatCoord({ lat: at.lat, lon: at.lng })}`,
+    });
+    const row = el.createDiv({ cls: "brewin-atlas-placing-actions" });
+    const save = row.createEl("button", { cls: "mod-cta", text: "Save here" });
+    save.addEventListener("click", () => {
+      const done = this.placing;
+      const where = this.placingMarker?.getLatLng();
+      this.cancelPlacing();
+      if (done && where) done.onSave({ lat: where.lat, lon: where.lng });
+    });
+    row.createEl("button", { text: "Cancel" }).addEventListener("click", () => this.cancelPlacing());
+  }
+
+  private cancelPlacing(): void {
+    this.placing = null;
+    this.placingMarker?.remove();
+    this.placingMarker = null;
+    this.placingEl?.empty();
+    this.placingEl?.addClass("is-hidden");
   }
 
   private async openNote(path: string, newLeaf: boolean): Promise<void> {
@@ -424,11 +635,14 @@ export class AtlasMapView extends ItemView {
         .onClick(() => void this.openNote(pin.path, true))
     );
     menu.addItem((i) =>
+      i.setTitle("Relations").setIcon("git-fork").onClick(() => void this.plugin.showRelationsFor(pin.path))
+    );
+    menu.addItem((i) =>
       i
         .setTitle("Copy coordinates")
         .setIcon("copy")
         .onClick(() => {
-          void navigator.clipboard.writeText(`${pin.coord.lat},${pin.coord.lon}`);
+          void navigator.clipboard.writeText(formatCoord(pin.coord));
           new Notice("Coordinates copied");
         })
     );
@@ -450,18 +664,17 @@ export class AtlasMapView extends ItemView {
         .setTitle("Copy coordinates")
         .setIcon("copy")
         .onClick(() => {
-          void navigator.clipboard.writeText(`${e.latlng.lat},${e.latlng.lng}`);
+          void navigator.clipboard.writeText(formatCoord({ lat: e.latlng.lat, lon: e.latlng.lng }));
           new Notice("Coordinates copied");
         })
     );
     menu.showAtMouseEvent(e.originalEvent);
   }
 
-  private async saveViewport(): Promise<void> {
+  /** Per device: a phone and a desktop each open where they were last left. */
+  private saveViewport(): void {
     if (!this.map) return;
     const c = this.map.getCenter();
-    this.plugin.settings.lastCentre = { lat: c.lat, lon: c.lng };
-    this.plugin.settings.lastZoom = this.map.getZoom();
-    await this.plugin.saveSettings();
+    this.plugin.saveViewport({ lat: c.lat, lon: c.lng }, this.map.getZoom());
   }
 }

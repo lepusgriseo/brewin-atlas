@@ -83,6 +83,16 @@ export interface HealthOptions {
  * resolved target out of `links`, but `fields` still carries it (nothing downstream needed it
  * gone), and every note in scope has one — counting it would mean this check never fires.
  */
+/**
+ * Whether a note is a place at all. A strict-folder note is meant to be one even while its
+ * location is missing; a lax pin-folder note becomes one only once it has coordinates. The
+ * "unlinked" check is about places — "Countries", the continent pages and a mythology note filed
+ * under Greece are not places, and flagging them buried the real gaps.
+ */
+function isPlace(note: NoteInput): boolean {
+  return note.requiresLocation !== false || parseCoord(note.rawLocation).ok;
+}
+
 function isUnlinked(note: NoteInput, hierarchyField: string): boolean {
   const relates = [...note.fields.keys()].some((f) => f !== hierarchyField);
   return !relates && note.links.length === 0 && note.danglingLinks.length === 0;
@@ -95,7 +105,7 @@ export function findIssues(input: AtlasInput, opts: HealthOptions): Issue[] {
     const location = locationIssue(note, opts.locationField);
     if (location) out.push(location);
 
-    if (isUnlinked(note, opts.hierarchyField)) {
+    if (isPlace(note) && isUnlinked(note, opts.hierarchyField)) {
       out.push({
         kind: "unlinked",
         path: note.path,

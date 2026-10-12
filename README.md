@@ -6,11 +6,21 @@ whole-vault link finder, and an analytics pane that reports what the vault is mi
 
 ## What it does
 
+**Home.** One ribbon icon opens Atlas's home screen, the launcher: a search over every place and
+topic (a place flies the map to it, anything else opens in Relations), tiles for Map, Relations,
+Analytics and Connections, and the numbers — what is mapped, where, and what is tracked.
+
 **Map.** Any note with a `location:` field is a pin. Pins are grouped into categories — each with a
-tag, a folder, a [Lucide](https://lucide.dev) icon and a colour — clustered at low zoom, filterable
-by frontmatter facets (country, products, operators, owner…), and draggable to correct a coordinate.
-Tiles come from OpenStreetMap by default, or it draws a vector skeleton with no tiles at all. A
-health panel lists pins with no coordinates, unreadable coordinates or nothing linking to them.
+tag, a folder, a [Lucide](https://lucide.dev) icon and a colour — clustered at low zoom and
+filterable by frontmatter facets (country, products, operators, owner…). The map stays clean until
+you tap a pin: its card opens (with *Open note* and *Relations*) and its connections light up — the
+places sharing its owner, operator or partners, joined through a hub. A filtered map draws the
+connections within what is left; *all connections* in the status bar draws every one. *Add place*
+and the health report's *Place on map* put a marker down to move by tapping, written only on *Save*.
+Pins can be dragged to correct a coordinate on desktop (never on a phone, where a pan starting on a
+pin would move it). Tiles come from OpenStreetMap by default, or it draws a vector skeleton with no
+tiles at all. A health panel lists places with no coordinates, unreadable coordinates or nothing
+linking to them.
 
 **Relations.** A focus note's neighbourhood as rings, out to as many hops as you ask for, with edges
 coloured by the field that made them: `up:`, body links, and every frontmatter link field. Hub notes
@@ -45,18 +55,27 @@ count: raw counts answer "Crude oil ↔ Natural gas, 98 shared", which is true a
 
 ## Views, commands, settings
 
-Four views — map, relations, connections, analytics — on the `map`, `git-fork` and `bar-chart-2`
-ribbon icons. Commands open each, show the active note in the map or the relations graph, run the
-health check, and capture an article.
+Four views — map (with its home screen), relations, connections, analytics — behind one `map` ribbon
+icon that opens the home screen. Commands open each view, find a place or topic, add a place, show
+the active note on the map or in the relations graph, run the health check, and capture an article —
+so any of them can sit on the phone toolbar.
+
+Only edits inside Atlas's folders (the atlas, pin, entity, world and feed folders) rebuild its
+views, and only views on screen redraw; one in a background tab or a closed drawer redraws when it
+next appears. On a phone the Connections text index is built the first time it is needed rather
+than at every start. The map remembers where it was left per device, in local storage.
 
 Settings cover the atlas and pin folders, the coordinate field, the category list, facet fields,
 tiles, clustering, the graph's hub penalties and excluded hub notes, the path search, and the
 analytics thresholds.
 
-> **The data.json trap.** The plugin rewrites its own `data.json` as the map is panned, so a saved
-> copy of a list shadows the code's defaults: two categories added in a later version rendered grey
-> for weeks because `data.json` still held the old nine. Settings are now merged **by id** on load.
-> Never hand-edit `data.json` while Obsidian is running.
+> **The data.json trap.** A saved copy of a list in `data.json` shadows the code's defaults: two
+> categories added in a later version rendered grey for weeks because `data.json` still held the
+> old nine. Settings are now merged **by id** on load, and versioned migrations handle meaning
+> changes (1.3.0 switched *all connections* off once, when tapping a pin became how connections
+> show). Until 1.3.0 every pan rewrote `data.json` too, which with sync let one device's stale copy
+> overwrite another's settings — the viewport now lives in each device's local storage. Never
+> hand-edit `data.json` while Obsidian is running.
 
 ## Installing
 

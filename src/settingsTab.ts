@@ -167,8 +167,8 @@ export class BrewinAtlasSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Show connections")
-      .setDesc("Draw a hub at the centre of each group of places sharing a value, with a line to each.")
+      .setName("Show all connections")
+      .setDesc("Draw every group of places sharing a value — a hub at its centre, a line to each. Off, the map stays clean: tap a pin to see its own connections, and a filtered map shows the ones within it.")
       .addToggle((t) =>
         t.setValue(s.edgesEnabled).onChange(async (v) => {
           s.edgesEnabled = v;
@@ -251,7 +251,7 @@ export class BrewinAtlasSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName("Drag pins to move them")
       .setDesc(
-        "Dragging rewrites the note's coordinates. Obsidian rewrites the whole frontmatter block when it does this, so a bare `location: 51.5,-0.1` comes back quoted and other keys may be reordered."
+        "Desktop only — on a phone, a pan that starts on a pin would move it. Dragging rewrites the note's coordinates. Obsidian rewrites the whole frontmatter block when it does this, so a bare `location: 51.5,-0.1` comes back quoted and other keys may be reordered."
       )
       .addToggle((t) =>
         t.setValue(s.dragToMove).onChange(async (v) => {

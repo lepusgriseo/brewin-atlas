@@ -174,3 +174,14 @@ test("the hierarchy field alone does not count as a relation — every note poin
   };
   assert.deepEqual(findIssues(input, OPTS).map((i) => i.kind), ["unlinked"]);
 });
+
+test("unlinked is about places: a lax folder's non-place note is never flagged", () => {
+  const region = note({ title: "Africa", rawLocation: undefined, requiresLocation: false, danglingLinks: [] });
+  const capital = note({ title: "Lagos", requiresLocation: false, danglingLinks: [] });
+  const site = note({ title: "Awali Oil Field", danglingLinks: [] });
+  const kinds = (n: NoteInput) =>
+    findIssues({ notes: [n] }, { locationField: "location", hierarchyField: "up", categoryOf: () => "port", fallbackCategory: FALLBACK_CATEGORY }).map((i) => i.kind);
+  assert.deepEqual(kinds(region), [], "a continent page is not a place");
+  assert.deepEqual(kinds(capital), ["unlinked"], "a lax note with coordinates is a place");
+  assert.deepEqual(kinds(site), ["unlinked"], "a strict-folder site always is");
+});

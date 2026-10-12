@@ -114,3 +114,16 @@ test("migration: a saved category takes the current palette colour and icon", ()
   assert.equal(port?.icon, "anchor");
   assert.equal(port?.label, "Harbour", "a label the user set is theirs to keep");
 });
+
+test("migration to 3: 'all connections' starts off once, and the viewport leaves synced settings", () => {
+  const v2 = { ...V1, settingsVersion: 2, edgesEnabled: true, lastCentre: { lat: 51.5, lon: -0.1 }, lastZoom: 12 };
+  const s = migrateSettings(v2 as never, null) as unknown as Record<string, unknown>;
+  assert.equal(s.edgesEnabled, false);
+  assert.equal("lastCentre" in s, false);
+  assert.equal("lastZoom" in s, false);
+  assert.equal(s.legacyPluginsKept, false);
+
+  // Once on version 3, the user's own choice stands.
+  const again = migrateSettings({ ...(s as object), edgesEnabled: true } as never, null);
+  assert.equal(again.edgesEnabled, true);
+});

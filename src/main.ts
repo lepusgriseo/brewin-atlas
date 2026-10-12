@@ -20,6 +20,12 @@ import { BrewinAtlasSettings, migrateSettings } from "./settings";
 import { BrewinAtlasSettingTab } from "./settingsTab";
 import { LinkGraph, NodeId } from "./types";
 import { CaptureUrlModal, captureUrl } from "./urlCapture";
+import { inScope, scopeFolders } from "./scope";
+import { isShown } from "./visibility";
+import { SearchModal } from "./searchModal";
+import { searchItems } from "./search";
+import { categoryLabel } from "./categories";
+import { Coord } from "./types";
 import { buildWorldEngineGraph, toAtlasGraph } from "./worldGraph";
 
 export default class BrewinAtlasPlugin extends Plugin {
@@ -34,6 +40,10 @@ export default class BrewinAtlasPlugin extends Plugin {
   private graphCache: { atlas: LinkGraph; engine: EngineGraph } | null = null;
   private entityPaths: Map<string, string> | null = null;
   private refreshQueued = false;
+  /** Folders whose edits can change a snapshot; recomputed when a setting changes them. */
+  private scope: string[] = [];
+  /** Set until Obsidian next finishes resolving links — after load, or after a file appears, goes or moves. */
+  private awaitingResolve = true;
 
   async onload(): Promise<void> {
     await this.loadSettings();
@@ -48,20 +58,41 @@ export default class BrewinAtlasPlugin extends Plugin {
     // A workspace saved before the dashboard became Analytics names the old view type; keeping it
     // registered lets that leaf reopen as the new view instead of showing "no view of type".
     this.registerView(LEGACY_INTEL_VIEW_TYPE, (leaf: WorkspaceLeaf) => new AnalyticsView(leaf, this));
-    this.addRibbonIcon("map", "Brewin: atlas", () => void this.activateView());
-    this.addRibbonIcon("git-fork", "Brewin: relations", () => void this.activateRelationsView());
-    this.addRibbonIcon("bar-chart-2", "Brewin: analytics", () => void this.activateAnalyticsView());
+    // One way in. The home screen is the launcher — search, then Map / Relations / Analytics /
+    // Connections — and every view keeps its own command for hotkeys and the phone toolbar.
+    this.addRibbonIcon("map", "Brewin Atlas", () => void this.openHome());
     this.registerCommands();
     this.addSettingTab(new BrewinAtlasSettingTab(this.app, this));
 
-    // Any edit can add, move or remove a pin, change the graph, or change what the feed reads.
-    // All three snapshots read metadata only — no file contents — so a full rebuild costs
-    // milliseconds; the debounce exists to avoid doing it once per keystroke.
-    this.registerEvent(this.app.metadataCache.on("changed", () => this.queueRefresh()));
-    this.registerEvent(this.app.metadataCache.on("resolved", () => this.queueRefresh()));
-    this.registerEvent(this.app.vault.on("create", () => this.queueRefresh()));
-    this.registerEvent(this.app.vault.on("delete", () => this.queueRefresh()));
-    this.registerEvent(this.app.vault.on("rename", () => this.queueRefresh()));
+    // Only an edit inside Atlas's folders can change a pin, an edge or the feed. Rebuilding every
+    // open view after any edit anywhere — a day note, a task, a workout tally — cost a phone a
+    // noticeable stall each time it was done. Creating, deleting or renaming any file still
+    // counts, because that changes what links resolve to.
+    this.scope = scopeFolders(this.settings);
+    this.registerEvent(
+      this.app.metadataCache.on("changed", (file) => {
+        if (inScope(file.path, this.scope)) this.queueRefresh();
+      })
+    );
+    this.registerEvent(
+      this.app.metadataCache.on("resolved", () => {
+        if (!this.awaitingResolve) return;
+        this.awaitingResolve = false;
+        this.queueRefresh();
+      })
+    );
+    const structural = () => {
+      this.awaitingResolve = true;
+      this.queueRefresh();
+    };
+    this.registerEvent(this.app.vault.on("create", structural));
+    this.registerEvent(this.app.vault.on("delete", structural));
+    this.registerEvent(this.app.vault.on("rename", structural));
+    // A view refreshed while it sat in a background tab was only marked stale; draw it when it is seen.
+    this.registerEvent(this.app.workspace.on("active-leaf-change", () => this.renderStaleViews()));
+    this.registerEvent(this.app.workspace.on("layout-change", () => this.renderStaleViews()));
+
+    this.app.workspace.onLayoutReady(() => window.setTimeout(() => this.offerToRetireLegacyPlugins(), 4000));
   }
 
   onunload(): void {
@@ -74,6 +105,9 @@ export default class BrewinAtlasPlugin extends Plugin {
       name: "Open atlas",
       callback: () => void this.activateView(),
     });
+    this.addCommand({ id: "brewin-atlas-home", name: "Open atlas home", callback: () => void this.openHome() });
+    this.addCommand({ id: "brewin-atlas-find", name: "Find a place or topic…", callback: () => this.openSearch() });
+    this.addCommand({ id: "brewin-atlas-add-place", name: "Add a place on the map", callback: () => void this.addPlace() });
     this.addCommand({
       id: "brewin-atlas-show-active",
       name: "Show active note on the map",
@@ -165,6 +199,7 @@ export default class BrewinAtlasPlugin extends Plugin {
 
   /** Drop the cached snapshot and graph. Called when a setting changes what they would contain. */
   invalidate(): void {
+    this.scope = scopeFolders(this.settings);
     this.store.markDirty();
     this.graphCache = null;
     this.feedStore.markDirty();
@@ -185,21 +220,131 @@ export default class BrewinAtlasPlugin extends Plugin {
     }, 250);
   }
 
+  /**
+   * Redraw every open Atlas view that is on screen. One in a background tab is only marked stale
+   * and drawn when it is next seen — Analytics' structure tab alone is a few hundred milliseconds,
+   * which is a lot to spend on a tab nobody is looking at.
+   */
   refreshViews(): void {
-    for (const leaf of this.app.workspace.getLeavesOfType(ATLAS_VIEW_TYPE)) {
-      const view = leaf.view;
-      if (view instanceof AtlasMapView) view.refresh();
+    for (const view of this.atlasViews()) {
+      if (isShown(view.containerEl)) view.redraw();
+      else view.stale = true;
     }
-    for (const leaf of this.app.workspace.getLeavesOfType(RELATIONS_VIEW_TYPE)) {
-      const view = leaf.view;
-      if (view instanceof RelationsView) view.render();
-    }
-    for (const type of [ANALYTICS_VIEW_TYPE, LEGACY_INTEL_VIEW_TYPE]) {
-      for (const leaf of this.app.workspace.getLeavesOfType(type)) {
-        const view = leaf.view;
-        if (view instanceof AnalyticsView) view.render();
+  }
+
+  private renderStaleViews(): void {
+    for (const view of this.atlasViews()) {
+      if (view.stale && isShown(view.containerEl)) {
+        view.stale = false;
+        view.redraw();
       }
     }
+  }
+
+  private atlasViews(): Array<AtlasMapView | RelationsView | AnalyticsView> {
+    const out: Array<AtlasMapView | RelationsView | AnalyticsView> = [];
+    for (const type of [ATLAS_VIEW_TYPE, RELATIONS_VIEW_TYPE, ANALYTICS_VIEW_TYPE, LEGACY_INTEL_VIEW_TYPE]) {
+      for (const leaf of this.app.workspace.getLeavesOfType(type)) {
+        const view = leaf.view;
+        if (view instanceof AtlasMapView || view instanceof RelationsView || view instanceof AnalyticsView) out.push(view);
+      }
+    }
+    return out;
+  }
+
+  /** The Atlas view on its home screen — the launcher the ribbon opens. */
+  async openHome(): Promise<void> {
+    const view = await this.activateView();
+    view?.showHome();
+  }
+
+  /** Every place and every other world note, for "Find a place or topic". */
+  openSearch(): void {
+    const s = this.settings;
+    const items = searchItems(this.store.snapshot().pins, this.graph(), (id) => categoryLabel(id, s.categories));
+    new SearchModal(this.app, items, (item) => {
+      if (item.kind === "place") void this.revealPlace(item.id);
+      else void this.showRelationsFor(item.id);
+    }).open();
+  }
+
+  /** Fly to a place and open its card, clearing filters first if they would hide it. */
+  async revealPlace(path: string): Promise<void> {
+    const view = await this.activateView();
+    view?.revealPin(path);
+  }
+
+  /** Put a note on the map: tap where it is, then save. `start` is where the marker begins. */
+  async placeOnMap(path: string, title: string, start: Coord | null): Promise<void> {
+    const view = await this.activateView();
+    view?.startPlacing({ title, start, onSave: (c) => void this.writeCoord(path, c.lat, c.lon, "Placed") });
+  }
+
+  /** A new place: put the marker where it goes, then name it. */
+  async addPlace(): Promise<void> {
+    const view = await this.activateView();
+    view?.startPlacing({ title: "the new place", start: null, onSave: (c) => this.createPlaceAt(c.lat, c.lon) });
+  }
+
+  // ── The map's position, per device ──────────────────────────────────────
+
+  private static readonly VIEWPORT_KEY = "brewin-atlas-viewport";
+
+  viewport(): { centre: Coord; zoom: number } | null {
+    try {
+      const v = this.app.loadLocalStorage(BrewinAtlasPlugin.VIEWPORT_KEY) as { centre?: Coord; zoom?: number } | null;
+      return v?.centre && typeof v.zoom === "number" ? { centre: v.centre, zoom: v.zoom } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  saveViewport(centre: Coord, zoom: number): void {
+    try {
+      this.app.saveLocalStorage(BrewinAtlasPlugin.VIEWPORT_KEY, { centre, zoom });
+    } catch {
+      /* private storage unavailable: the map simply opens at the world view next time */
+    }
+  }
+
+  // ── The plugins Atlas replaced ───────────────────────────────────────────
+
+  /**
+   * Brewin Links and Brewin Intel became parts of Atlas. Left on, each indexes the vault again at
+   * every start and adds its own panels. Offer, once per load until answered, to switch them off —
+   * through Obsidian's own plugin manager, so community-plugins.json is never edited behind its back.
+   */
+  private offerToRetireLegacyPlugins(): void {
+    if (this.settings.legacyPluginsKept) return;
+    const manager = (this.app as unknown as { plugins?: LegacyPluginManager }).plugins;
+    const on = (["brewin-links", "brewin-intel"] as const).filter((id) => manager?.enabledPlugins?.has(id));
+    if (!manager || on.length === 0) return;
+    const names = on.map((id) => (id === "brewin-links" ? "Brewin Links" : "Brewin Intel")).join(" and ");
+    let notice: Notice | null = null;
+    const body = createFragment((f) => {
+      // One block, so the text and its buttons stack whatever layout the notice itself uses.
+      const box = f.createDiv({ cls: "brewin-atlas-notice" });
+      box.createDiv({
+        text: `${names} ${on.length === 1 ? "is" : "are"} still on. Atlas does ${on.length === 1 ? "that job" : "both jobs"} now, so your vault is indexed twice every time Obsidian starts.`,
+      });
+      const row = box.createDiv({ cls: "brewin-atlas-notice-actions" });
+      const off = row.createEl("button", { cls: "mod-cta", text: "Switch off" });
+      const keep = row.createEl("button", { text: "Keep them" });
+      off.addEventListener("click", () => {
+        void (async () => {
+          for (const id of on) await manager.disablePluginAndSave(id);
+          this.connections.registerLegacyView();
+          notice?.hide();
+          new Notice(`${names} switched off. Their notes and settings are untouched; turn them back on any time in Community plugins.`, 8000);
+        })();
+      });
+      keep.addEventListener("click", () => {
+        this.settings.legacyPluginsKept = true;
+        void this.saveSettings();
+        notice?.hide();
+      });
+    });
+    notice = new Notice(body, 0);
   }
 
   async activateView(): Promise<AtlasMapView | null> {
@@ -214,8 +359,7 @@ export default class BrewinAtlasPlugin extends Plugin {
   }
 
   async showOnMap(path: string): Promise<void> {
-    const view = await this.activateView();
-    view?.focusNote(path);
+    await this.revealPlace(path);
   }
 
   /** The relations view's "Show on map" — pushes its whole current neighbourhood into the map's
@@ -281,7 +425,7 @@ export default class BrewinAtlasPlugin extends Plugin {
    * keys may be reordered. That is a visible diff on a note the user only meant to nudge, which
    * is why dragging is a setting and why the notice says what happened.
    */
-  async writeCoord(path: string, lat: number, lon: number): Promise<void> {
+  async writeCoord(path: string, lat: number, lon: number, verb = "Moved"): Promise<void> {
     const file = this.app.vault.getAbstractFileByPath(path);
     if (!(file instanceof TFile)) {
       new Notice(`Brewin Atlas: ${path} is no longer in the vault`);
@@ -292,7 +436,7 @@ export default class BrewinAtlasPlugin extends Plugin {
       await this.app.fileManager.processFrontMatter(file, (fm) => {
         fm[this.settings.locationField] = value;
       });
-      new Notice(`Moved ${file.basename} to ${value}`);
+      new Notice(`${verb} ${file.basename} at ${value}`);
     } catch (err) {
       new Notice(`Brewin Atlas: could not update ${file.basename} — ${String(err)}`);
     }
@@ -314,7 +458,7 @@ export default class BrewinAtlasPlugin extends Plugin {
     }).open();
   }
 
-  /** Read-only report of everything wrong with the data. Never repairs. */
+  /** Report of everything wrong with the data. It never writes by itself: placing is a tap on the map. */
   showHealthReport(): void {
     const issues = findIssues(this.store.snapshot().input, {
       locationField: this.settings.locationField,
@@ -322,12 +466,20 @@ export default class BrewinAtlasPlugin extends Plugin {
       categoryOf: (note) => deriveCategory(note, this.settings.categories),
       fallbackCategory: FALLBACK_CATEGORY,
     });
-    new HealthModal(this.app, issues, (text) => void navigator.clipboard.writeText(text)).open();
+    new HealthModal(this.app, issues, {
+      copy: (text) => void navigator.clipboard.writeText(text),
+      place: (issue) => void this.placeOnMap(issue.path, issue.title, issue.suggestion ?? null),
+    }).open();
   }
 
   async loadSettings(): Promise<void> {
-    const loaded = (await this.loadData()) as Partial<BrewinAtlasSettings> | null;
+    const loaded = (await this.loadData()) as (Partial<BrewinAtlasSettings> & { lastCentre?: Coord | null; lastZoom?: number | null }) | null;
     const legacy = loaded?.connections ? null : await this.readLegacyConnections();
+    // The viewport used to live here; carry it into this device's local storage before the
+    // migration drops it, so the first open after updating lands where the map was left.
+    if (loaded?.lastCentre && typeof loaded.lastZoom === "number" && !this.viewport()) {
+      this.saveViewport(loaded.lastCentre, loaded.lastZoom);
+    }
     this.settings = migrateSettings(loaded, legacy);
   }
 
@@ -344,4 +496,10 @@ export default class BrewinAtlasPlugin extends Plugin {
   async saveSettings(): Promise<void> {
     await this.saveData(this.settings);
   }
+}
+
+/** Obsidian's plugin manager, which is not in the public API but has been stable for years. */
+interface LegacyPluginManager {
+  enabledPlugins?: Set<string>;
+  disablePluginAndSave(id: string): Promise<void>;
 }

@@ -18,7 +18,7 @@ export class ConnectionSearchModal extends SuggestModal<RankHit<RankItem>> {
   constructor(
     app: App,
     private readonly plugin: ConnectionsController,
-    private readonly origin: string | null
+    origin: string | null
   ) {
     super(app);
     this.setPlaceholder(origin ? "Search — results near this note rank higher…" : "Search notes…");

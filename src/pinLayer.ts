@@ -4,7 +4,7 @@
 // an excerpt would be blank almost every time. The popup is built from the fields instead, which
 // is where all the information in this folder actually lives.
 
-import { App, Menu, TFile } from "obsidian";
+import { App, Menu, Platform, TFile } from "obsidian";
 import * as L from "leaflet";
 
 import { categoryColour, categoryLabel } from "./categories";
@@ -22,15 +22,24 @@ export interface PinLayerEvents {
   onOpen: (path: string, newLeaf: boolean) => void;
   onMoved: (path: string, lat: number, lon: number) => void;
   onContext: (pin: Pin, event: MouseEvent) => void;
+  /** A pin's card opened — tapped, or reached from search. */
+  onSelect: (path: string) => void;
+  /** The card of `path` closed by the user. Ignored if another pin has been selected since. */
+  onDeselect: (path: string) => void;
+  /** "Relations" on a pin's card. */
+  onRelations: (path: string) => void;
 }
 
 export class PinLayer {
   private group: L.LayerGroup;
   private markers = new Map<string, L.Marker>();
   private highlighted = new Set<string>();
+  /** True while markers are being rebuilt, when a popup closing is not the user closing it. */
+  private rendering = false;
+  /** A card opened for a pin hidden inside a cluster, which has no marker to hang it on. */
+  private looseCard: L.Popup | null = null;
 
   constructor(
-    private app: App,
     private map: L.Map,
     private settings: BrewinAtlasSettings,
     private events: PinLayerEvents
@@ -51,7 +60,13 @@ export class PinLayer {
     });
   }
 
-  render(pins: Pin[]): void {
+  /**
+   * Draw `pins`. A selected pin keeps its card open across the rebuild — every zoom rebuilds the
+   * markers for clustering, and a card that closed whenever you pinched was a card you could not
+   * read while looking around.
+   */
+  render(pins: Pin[], selected: string | null = null): void {
+    this.rendering = true;
     this.group.clearLayers();
     this.markers.clear();
 
@@ -70,7 +85,9 @@ export class PinLayer {
       const pin = cluster.members[0];
       const marker = L.marker([pin.coord.lat, pin.coord.lon], {
         icon: this.icon(pin, false),
-        draggable: this.settings.dragToMove,
+        // Desktop only. On a phone, a pan that happens to start on a pin would move the place
+        // and rewrite its note.
+        draggable: this.settings.dragToMove && !Platform.isMobile,
         // The kind goes in the hover tooltip as well as the alt text: a pin is a coloured dot, and
         // eleven colours cannot be told apart reliably, so hovering has to be able to answer
         // "which kind is this?" without a click.
@@ -80,8 +97,14 @@ export class PinLayer {
       });
 
       marker.bindPopup(() => this.popup(pin), { className: "brewin-atlas-popup", minWidth: 200 });
+      marker.on("popupopen", () => {
+        if (!this.rendering) this.events.onSelect(pin.path);
+      });
+      marker.on("popupclose", () => {
+        if (!this.rendering) this.events.onDeselect(pin.path);
+      });
 
-      if (this.settings.dragToMove) {
+      if (this.settings.dragToMove && !Platform.isMobile) {
         marker.on("dragend", () => {
           const p = marker.getLatLng();
           this.events.onMoved(pin.path, p.lat, p.lng);
@@ -97,6 +120,45 @@ export class PinLayer {
     }
 
     this.applyHighlight();
+    const keep = selected ? this.markers.get(selected) : null;
+    if (keep) this.openQuietly(keep);
+    this.rendering = false;
+  }
+
+  /** Reopen a card without panning to it: the user zoomed somewhere and should stay there. */
+  private openQuietly(marker: L.Marker): void {
+    const popup = marker.getPopup();
+    if (!popup) return;
+    const autoPan = popup.options.autoPan;
+    popup.options.autoPan = false;
+    marker.openPopup();
+    popup.options.autoPan = autoPan;
+  }
+
+  /**
+   * Open a pin's card from outside — search, or the relations view. A pin inside a cluster has no
+   * marker of its own at this zoom, so its card opens at its coordinates instead.
+   */
+  openCard(pin: Pin): void {
+    const marker = this.markers.get(pin.path);
+    if (marker) {
+      marker.openPopup();
+      return;
+    }
+    this.looseCard?.remove();
+    this.looseCard = L.popup({ className: "brewin-atlas-popup", minWidth: 200 })
+      .setLatLng([pin.coord.lat, pin.coord.lon])
+      .setContent(() => this.popup(pin))
+      .openOn(this.map);
+    this.events.onSelect(pin.path);
+    this.looseCard.on("remove", () => {
+      if (!this.rendering) this.events.onDeselect(pin.path);
+    });
+  }
+
+  /** Whether a pin has a marker of its own at this zoom, rather than sitting inside a cluster. */
+  hasMarker(path: string): boolean {
+    return this.markers.has(path);
   }
 
   /**
@@ -170,13 +232,6 @@ export class PinLayer {
     }
   }
 
-  panTo(path: string): void {
-    const marker = this.markers.get(path);
-    if (!marker) return;
-    this.map.panTo(marker.getLatLng());
-    marker.openPopup();
-  }
-
   private popup(pin: Pin): HTMLElement {
     const el = createDiv({ cls: "brewin-atlas-popup-body" });
 
@@ -224,6 +279,13 @@ export class PinLayer {
       cls: "brewin-atlas-popup-coord",
       text: `${pin.coord.lat.toFixed(5)}, ${pin.coord.lon.toFixed(5)}`,
     });
+
+    // The two things worth doing next, as buttons rather than a long-press nobody discovers.
+    const actions = el.createDiv({ cls: "brewin-atlas-popup-actions" });
+    const open = actions.createEl("button", { cls: "mod-cta", text: "Open note" });
+    open.addEventListener("click", (e) => this.events.onOpen(pin.path, e.ctrlKey || e.metaKey));
+    const rel = actions.createEl("button", { text: "Relations" });
+    rel.addEventListener("click", () => this.events.onRelations(pin.path));
 
     return el;
   }
