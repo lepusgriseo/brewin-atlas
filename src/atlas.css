@@ -2144,3 +2144,22 @@ body.theme-dark {
     top: 4.6rem;
   }
 }
+
+/* ── Room for Obsidian's phone navigation bar ───────────────────────────────────
+   The floating bar (and the one in auto full screen) is fixed over the bottom of the view rather
+   than below it, and Obsidian only makes room for it in notes and Bases. The room is measured from
+   the bar itself — its float gap plus its height — and drops to nothing while the keyboard is up,
+   when Obsidian moves the bar off screen. A docked bar sits below the view and needs none. The map
+   and relations views end above the bar: their status line, the relations legend and Leaflet's
+   corner controls are pinned to the bottom and can't scroll out from under it. Connections and
+   Analytics scroll as a whole, so their room goes at the end of the scroll range. */
+body.is-phone { --brewin-atlas-navbar-room: 0px; }
+body.is-phone.auto-full-screen {
+  --brewin-atlas-navbar-room: max(0px, calc(var(--navbar-height, 0px) - var(--keyboard-height, 0px)));
+}
+body.is-phone.is-floating-nav {
+  --brewin-atlas-navbar-room: max(0px, calc(var(--navbar-bottom-offset, 0px) + var(--navbar-height, 0px) - var(--keyboard-height, 0px)));
+}
+body.is-phone .workspace-leaf-content .view-content.brewin-atlas { padding-bottom: var(--brewin-atlas-navbar-room); }
+body.is-phone .brewin-links { padding-bottom: calc(var(--brewin-atlas-navbar-room) + 32px); }
+body.is-phone .brewin-atlas-intel { padding-bottom: calc(var(--brewin-atlas-navbar-room) + 48px); }

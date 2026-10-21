@@ -1,7 +1,7 @@
 {
   "id": "brewin-atlas",
   "name": "Brewin Atlas",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "minAppVersion": "1.4.4",
   "description": "First-party map and knowledge hub: places from frontmatter coordinates, a multi-hop relations graph across every reference topic, the whole-vault link finder folded in from Brewin Links, and the news feed folded in from Brewin Intel.",
   "author": "lepusalbus",
