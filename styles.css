@@ -1188,6 +1188,32 @@ svg.leaflet-image-layer.leaflet-interactive path {
   filter: brightness(1.15);
 }
 
+/* The kind's icon sits on a disc of page colour in the pin's head, drawn in the text colour rather
+   than the kind's: twenty-five hues can't be told apart, so the shape has to read, and a pale pin
+   colour on white would not. Scoped by class — a bare `svg path` would restyle the icon too. */
+.brewin-atlas-pin-head {
+  fill: var(--background-primary);
+}
+.brewin-atlas-pin-glyph {
+  stroke: var(--text-normal);
+}
+
+/* Not built yet: drawn hollow, in the category's colour, and so is its icon. */
+.brewin-atlas-pin.is-planned .brewin-atlas-pin-body {
+  fill: var(--background-primary);
+  stroke: currentColor;
+  stroke-width: 2.5;
+}
+.brewin-atlas-pin.is-planned .brewin-atlas-pin-glyph {
+  stroke: currentColor;
+}
+
+/* Refused, withdrawn, closed: still on the record, faded so it never reads as a working place. */
+.brewin-atlas-pin.is-gone {
+  opacity: 0.45;
+  filter: grayscale(0.85);
+}
+
 /* ── Clusters ─────────────────────────────────────────────────────────────── */
 
 .brewin-atlas-cluster {
@@ -2456,7 +2482,8 @@ svg.leaflet-image-layer.leaflet-interactive path {
    than picked by eye: every adjacent pair clears the separation floor in both
    modes, with one stated exception (Shop against Personal in dark mode, which sit
    closer than the target). Categories therefore also carry an icon, which is what
-   identity actually rests on; colour is the fast cue, not the only one.
+   identity actually rests on; colour is the fast cue, not the only one. Since the
+   energy layers took it to twenty-five hues the icon is drawn in every pin's head.
 
    `Country` is deliberately absent: it keeps --text-muted so capitals read as a
    background layer under the coloured industry. */
@@ -2472,6 +2499,18 @@ body {
   --brewin-atlas-cat-military: #a81d1d;
   --brewin-atlas-cat-robotics: #8a5a2b;
   --brewin-atlas-cat-datacentre: #1ad0d6;
+  --brewin-atlas-cat-cablelanding: #b25360;
+  --brewin-atlas-cat-ixp: #7313ff;
+  --brewin-atlas-cat-network: #f200ff;
+  --brewin-atlas-cat-windfarm: #cc806c;
+  --brewin-atlas-cat-solarfarm: #6680c6;
+  --brewin-atlas-cat-hydro: #444a9b;
+  --brewin-atlas-cat-geothermal: #a40d3b;
+  --brewin-atlas-cat-bioenergy: #7fb288;
+  --brewin-atlas-cat-marine: #5b28d4;
+  --brewin-atlas-cat-nuclear: #c9aa6e;
+  --brewin-atlas-cat-battery: #cb7df6;
+  --brewin-atlas-cat-hydrogen: #c357a0;
   --brewin-atlas-cat-shop: #b8207a;
   --brewin-atlas-cat-personal: #f28fb1;
 }
@@ -2488,6 +2527,18 @@ body.theme-dark {
   --brewin-atlas-cat-military: #c13c3b;
   --brewin-atlas-cat-robotics: #b5793c;
   --brewin-atlas-cat-datacentre: #2fc2cc;
+  --brewin-atlas-cat-cablelanding: #ff8686;
+  --brewin-atlas-cat-ixp: #dfa6ff;
+  --brewin-atlas-cat-network: #ff46ff;
+  --brewin-atlas-cat-windfarm: #ff9f73;
+  --brewin-atlas-cat-solarfarm: #4c8cff;
+  --brewin-atlas-cat-hydro: #0a5bfc;
+  --brewin-atlas-cat-geothermal: #a35e65;
+  --brewin-atlas-cat-bioenergy: #99cda3;
+  --brewin-atlas-cat-marine: #795ca6;
+  --brewin-atlas-cat-nuclear: #f2b807;
+  --brewin-atlas-cat-battery: #a30ef3;
+  --brewin-atlas-cat-hydrogen: #c967a8;
   --brewin-atlas-cat-shop: #b2397c;
   --brewin-atlas-cat-personal: #cb7196;
 }

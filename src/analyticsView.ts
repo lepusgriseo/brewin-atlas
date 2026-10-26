@@ -7,7 +7,7 @@
 
 import { ItemView, Notice, Platform, TFile, WorkspaceLeaf, setIcon } from "obsidian";
 
-import { betweenness, communities, components, cutPoints, degreeRanking, formatShare, routeShare, suggestedLinks } from "./analytics";
+import { betweenness, betweennessIsEstimated, communities, components, cutPoints, degreeRanking, formatShare, routeShare, suggestedLinks } from "./analytics";
 import { PROBLEM_TEXT, articleProblems, byNewest, within } from "./article";
 import { MissingTarget, NoteRecord, fieldFill, missingTargets, staleNotes, thinNotes } from "./coverage";
 import { briefingPrompt, connectionPrompt, existingFor, subjectsFrom } from "./briefing";
@@ -181,7 +181,8 @@ export class AnalyticsView extends ItemView {
     const between = this.section(
       root,
       "Holds the vault together",
-      "How often a note lies on the shortest route between two others"
+      "How often a note lies on the shortest route between two others" +
+        (betweennessIsEstimated(graph.nodes.size) ? " — estimated from a sample of routes, as the graph is large" : "")
     );
     for (const node of betweenness(graph, { ...scope, limit: a.rows })) {
       const row = between.createDiv({ cls: "brewin-atlas-intel-row" });

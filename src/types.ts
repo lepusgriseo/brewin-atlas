@@ -67,6 +67,10 @@ export interface Pin {
   category: string;
   tags: string[];
   fields: Map<string, LinkValue[]>;
+  /** Built, still coming, or not happening — from the note's `Status:`. Absent means built. */
+  state?: "built" | "planned" | "gone";
+  /** Plain facts for the card (status, capacity, …), in display order. */
+  details?: [string, string][];
 }
 
 export interface AtlasInput {

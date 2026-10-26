@@ -56,6 +56,20 @@ export interface RankOptions extends GraphScope {
   limit: number;
   /** Leave out bridge nodes — a missing note is not something the user can go and improve. */
   realOnly?: boolean;
+  /**
+   * Betweenness only: above this many notes, routes are walked from an evenly spaced sample of
+   * this many starting notes and scaled up (Brandes and Pich's estimate) instead of from every
+   * note. Exact betweenness is quadratic; at 20,000 notes it took long enough to freeze the view.
+   */
+  maxSources?: number;
+}
+
+/** Notes beyond which betweenness is estimated from a sample rather than counted exactly. */
+export const BETWEENNESS_MAX_SOURCES = 1500;
+
+/** Will `betweenness` estimate rather than count for a graph of this size? */
+export function betweennessIsEstimated(nodeCount: number, maxSources = BETWEENNESS_MAX_SOURCES): boolean {
+  return nodeCount > maxSources;
 }
 
 /** The most-connected notes. The graph's own degree when nothing is ignored, recounted otherwise. */
@@ -326,7 +340,13 @@ export function betweenness(graph: LinkGraph, opts: RankOptions): RankedNode[] {
   const predNext: number[] = [];
   const predNode: number[] = [];
 
-  for (let source = 0; source < n; source++) {
+  // Every note, or an evenly spaced sample of them: the same input always gives the same sample, so
+  // the ranking does not shuffle between two renders of an unchanged vault.
+  const maxSources = opts.maxSources ?? BETWEENNESS_MAX_SOURCES;
+  const k = Math.min(n, maxSources);
+  const scale = k > 0 ? n / k : 1;
+  for (let s = 0; s < k; s++) {
+    const source = k === n ? s : Math.floor((s * n) / k);
     sigma.fill(0);
     delta.fill(0);
     dist.fill(-1);
@@ -369,7 +389,7 @@ export function betweenness(graph: LinkGraph, opts: RankOptions): RankedNode[] {
 
   // Halved: every pair is walked from both ends, so each route is counted twice.
   const scores = new Map<NodeId, number>();
-  for (let i = 0; i < n; i++) scores.set(ids[i], score[i] / 2);
+  for (let i = 0; i < n; i++) scores.set(ids[i], (score[i] * scale) / 2);
   return rank(graph, scores, opts.limit, opts.realOnly ?? true);
 }
 

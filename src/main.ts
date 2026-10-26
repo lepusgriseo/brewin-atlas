@@ -39,6 +39,7 @@ export default class BrewinAtlasPlugin extends Plugin {
   /** The world graph in both shapes: Atlas's for drawing, the engine's for weighted routes. */
   private graphCache: { atlas: LinkGraph; engine: EngineGraph } | null = null;
   private entityPaths: Map<string, string> | null = null;
+  private worldNotes_: number | null = null;
   private refreshQueued = false;
   /** Folders whose edits can change a snapshot; recomputed when a setting changes them. */
   private scope: string[] = [];
@@ -135,7 +136,11 @@ export default class BrewinAtlasPlugin extends Plugin {
       name: "Show relations for the active note",
       checkCallback: (checking) => {
         const path = this.app.workspace.getActiveFile()?.path;
-        if (!path || !this.graph().nodes.has(path)) return false;
+        // A folder test, not `graph().nodes.has`: this runs every time the command palette opens,
+        // and building the whole relations graph to decide whether to list one command made the
+        // palette wait for it. Every note in a world folder is a node.
+        const inWorld = !!path && this.settings.worldFolders.some((f) => path.startsWith(f.replace(/\/+$/, "") + "/"));
+        if (!inWorld) return false;
         if (!checking) void this.showRelationsFor(path);
         return true;
       },
@@ -197,27 +202,44 @@ export default class BrewinAtlasPlugin extends Plugin {
       .notes.filter((n) => folders.some((root) => n.path === root + ".md" || n.path.startsWith(root + "/")));
   }
 
+  /** How many notes the world folders hold — the home screen's "notes they relate to". */
+  worldNoteCount(): number {
+    if (this.worldNotes_ === null) {
+      const roots = this.settings.worldFolders.map((f) => f.replace(/\/+$/, "") + "/");
+      this.worldNotes_ = this.app.vault.getMarkdownFiles().filter((f) => roots.some((r) => f.path.startsWith(r))).length;
+    }
+    return this.worldNotes_;
+  }
+
   /** Drop the cached snapshot and graph. Called when a setting changes what they would contain. */
   invalidate(): void {
     this.scope = scopeFolders(this.settings);
+    this.dropCaches();
+    this.refreshViews();
+  }
+
+  private dropCaches(): void {
     this.store.markDirty();
     this.graphCache = null;
     this.feedStore.markDirty();
     this.entityPaths = null;
-    this.refreshViews();
+    this.worldNotes_ = null;
   }
 
+  /**
+   * Coalesce a burst of edits into one redraw. The wait grows with what the last rebuild cost: when
+   * Obsidian indexes thousands of new notes it reports each one, and a fixed 250 ms meant an open
+   * map rebuilt its whole snapshot back to back until indexing ended. At three times the rebuild's
+   * own length, rebuilding takes at most a quarter of the time while the burst lasts.
+   */
   private queueRefresh(): void {
     if (this.refreshQueued) return;
     this.refreshQueued = true;
     window.setTimeout(() => {
       this.refreshQueued = false;
-      this.store.markDirty();
-      this.graphCache = null;
-      this.feedStore.markDirty();
-      this.entityPaths = null;
+      this.dropCaches();
       this.refreshViews();
-    }, 250);
+    }, Math.max(250, 3 * this.store.lastBuildMs));
   }
 
   /**

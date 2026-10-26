@@ -153,11 +153,8 @@ export interface BrewinAtlasSettings {
   clusterRadius: number;
 
   // ── Writes ─────────────────────────────────────────────────────────────────
-  /**
-   * Whether pins can be dragged to rewrite their note's coordinates. Desktop only: on a phone, a
-   * pan that happens to start on a pin would move the place and rewrite its note.
-   */
-  dragToMove: boolean;
+  // Pins can't be dragged (there used to be a `dragToMove` switch): moving one is "Move pin…" on
+  // its right-click menu, which writes nothing until Save.
   /** Searched for `<Kind> Template.md` when a new place is created. */
   templateFolder: string;
 
@@ -312,7 +309,6 @@ export const DEFAULT_SETTINGS: BrewinAtlasSettings = {
   clusterEnabled: true,
   clusterRadius: 44,
 
-  dragToMove: true,
   templateFolder: "_Template",
 
   legacyPluginsKept: false,
@@ -435,9 +431,11 @@ export function migrateSettings(
   // back the cobweb the change exists to remove.
   if (fromVersion < 3) merged.edgesEnabled = false;
   // The viewport moved to per-device local storage (main.ts copies it across before this runs).
-  const legacy = merged as Partial<Record<"lastCentre" | "lastZoom", unknown>>;
+  const legacy = merged as Partial<Record<"lastCentre" | "lastZoom" | "dragToMove", unknown>>;
   delete legacy.lastCentre;
   delete legacy.lastZoom;
+  // Dragging pins was removed outright after pans that clipped a pin moved two data centres.
+  delete legacy.dragToMove;
   merged.settingsVersion = SETTINGS_VERSION;
   return merged;
 }

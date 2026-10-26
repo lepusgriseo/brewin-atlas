@@ -33,6 +33,8 @@ export const RELATIONS_VIEW_TYPE = "brewin-atlas-relations";
 const SVG_NS = "http://www.w3.org/2000/svg";
 const MIN_ZOOM = 0.15;
 const MAX_ZOOM = 3;
+/** How far (px) a press on a group box may wander and still count as a click, not a pan. */
+const TAP_SLOP = 6;
 const MIN_RING_SPACING = 60;
 const MAX_RING_SPACING = 320;
 /** Rough per-character width at the label's 11px font, used to estimate label extent for "Fit to
@@ -591,6 +593,10 @@ export class RelationsView extends ItemView {
     const pointers = new Map<number, { x: number; y: number }>();
     let pinchStartDist = 0;
     let pinchStartZoom = 1;
+    // A press on a group box: its field, and where it started. Cleared once the pointer travels
+    // past TAP_SLOP (it's a pan after all) or a second finger lands (it's a pinch).
+    let pressedField: string | null = null;
+    let pressedAt = { x: 0, y: 0 };
 
     const pinchDistance = (): number => {
       const [a, b] = [...pointers.values()];
@@ -604,15 +610,19 @@ export class RelationsView extends ItemView {
       if (pointers.size === 2) {
         // A second finger always means "pinch", never "pan" — even mid-drag.
         dragging = false;
+        pressedField = null;
         pinchStartDist = pinchDistance();
         pinchStartZoom = this.zoom;
         return;
       }
       if (pointers.size > 2 || e.button !== 0) return;
       // A click on a node handles its own event and stops propagation, so a drag start here
-      // always means empty canvas — no need to check the target.
+      // means empty canvas or a group box — both pan.
       dragging = true;
       last = { x: e.clientX, y: e.clientY };
+      const box = (e.target as Element).closest?.(".brewin-atlas-relations-fieldbox");
+      pressedField = box?.getAttribute("data-field") ?? null;
+      pressedAt = last;
     });
     stage.addEventListener("pointermove", (e) => {
       if (!pointers.has(e.pointerId)) return;
@@ -626,6 +636,9 @@ export class RelationsView extends ItemView {
         return;
       }
       if (!dragging) return;
+      if (pressedField && Math.hypot(e.clientX - pressedAt.x, e.clientY - pressedAt.y) > TAP_SLOP) {
+        pressedField = null;
+      }
       this.pan.x += e.clientX - last.x;
       this.pan.y += e.clientY - last.y;
       last = { x: e.clientX, y: e.clientY };
@@ -638,8 +651,18 @@ export class RelationsView extends ItemView {
       pointers.delete(e.pointerId);
       pinchStartDist = 0;
       dragging = false;
+      pressedField = null;
     };
-    stage.addEventListener("pointerup", release);
+    stage.addEventListener("pointerup", (e) => {
+      // Handled here rather than as a click on the box: the stage holds pointer capture, so the
+      // click lands on the stage, not the rect.
+      const field = dragging ? pressedField : null;
+      release(e);
+      if (!field) return;
+      if (this.hiddenFields.has(field)) this.hiddenFields.delete(field);
+      else this.hiddenFields.add(field);
+      this.render();
+    });
     stage.addEventListener("pointercancel", release);
 
     stage.addEventListener(
@@ -1187,15 +1210,10 @@ export class RelationsView extends ItemView {
       rect.appendChild(titleEl);
 
       // Same action the legend chip offers, just reachable from the diagram itself — a click
-      // anywhere in the box, not only on a node inside it. See the matching note on nodes for why
-      // pointerdown has to stop here too: without it this would also register as a pan gesture.
-      rect.addEventListener("pointerdown", (e) => e.stopPropagation());
-      rect.addEventListener("click", (e) => {
-        e.stopPropagation();
-        if (this.hiddenFields.has(field)) this.hiddenFields.delete(field);
-        else this.hiddenFields.add(field);
-        this.render();
-      });
+      // anywhere in the box, not only on a node inside it. Unlike a node, a box covers most of
+      // the canvas, so a press here must still pan: bindPanZoom reads `data-field` and treats
+      // the press as a click only if the pointer barely moved.
+      rect.setAttr("data-field", field);
 
       this.world!.appendChild(rect);
 

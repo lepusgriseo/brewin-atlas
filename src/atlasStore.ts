@@ -2,6 +2,7 @@
 // consumes. Nothing downstream imports `App` or `TFile`, which is what keeps the rest of the
 // plugin testable against literal fixtures.
 
+import { cardDetails, pinState } from "./pinState";
 import { App, CachedMetadata, TFile, getAllTags } from "obsidian";
 
 import { deriveCategory } from "./categories";
@@ -20,6 +21,10 @@ export interface AtlasSnapshot {
 
 export class AtlasStore {
   private cache: AtlasSnapshot | null = null;
+  /** What the last full build took, in ms. The plugin spaces refreshes out by it. */
+  lastBuildMs = 0;
+  /** Link targets resolved during one build, by source folder: every note in `Hydropower/Germany` names `[[Germany]]`. */
+  private resolved = new Map<string, string | null>();
 
   constructor(
     private app: App,
@@ -32,8 +37,28 @@ export class AtlasStore {
   }
 
   snapshot(): AtlasSnapshot {
-    if (!this.cache) this.cache = this.build();
+    if (!this.cache) {
+      const start = performance.now();
+      this.resolved.clear();
+      this.cache = this.build();
+      this.resolved.clear();
+      this.lastBuildMs = performance.now() - start;
+    }
     return this.cache;
+  }
+
+  /**
+   * Obsidian's resolver, remembered for the length of one build. Resolution depends on the link and
+   * on the source note's folder (a tie goes to the nearest note), so that pair is the key.
+   */
+  private dest(link: string, sourcePath: string): string | null {
+    const key = sourcePath.slice(0, sourcePath.lastIndexOf("/") + 1) + "\u0000" + link;
+    let hit = this.resolved.get(key);
+    if (hit === undefined) {
+      hit = this.app.metadataCache.getFirstLinkpathDest(link, sourcePath)?.path ?? null;
+      this.resolved.set(key, hit);
+    }
+    return hit;
   }
 
   private build(): AtlasSnapshot {
@@ -93,6 +118,8 @@ export class AtlasStore {
         category: deriveCategory(note, this.settings.categories),
         tags: note.tags,
         fields: note.fields,
+        state: pinState(fm.Status ?? fm.status),
+        details: cardDetails(fm),
       });
     }
 
@@ -142,7 +169,7 @@ export class AtlasStore {
   private linksExcludingHierarchy(cache: CachedMetadata | null, file: TFile): string[] {
     const hierarchyTarget = (cache?.frontmatterLinks ?? [])
       .filter((l) => fieldNameOf(l.key) === this.settings.hierarchyField)
-      .map((l) => this.app.metadataCache.getFirstLinkpathDest(l.link, file.path)?.path)
+      .map((l) => this.dest(l.link, file.path))
       .find((p): p is string => !!p);
 
     return Object.keys(this.app.metadataCache.resolvedLinks[file.path] ?? {}).filter(
@@ -175,7 +202,7 @@ export class AtlasStore {
         bucket.push({
           key,
           label: (fl.displayText || fl.link).trim(),
-          path: this.app.metadataCache.getFirstLinkpathDest(fl.link, sourcePath)?.path ?? null,
+          path: this.dest(fl.link, sourcePath),
         });
       }
       out.set(field, bucket);

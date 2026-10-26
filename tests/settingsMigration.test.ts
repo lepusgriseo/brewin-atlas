@@ -127,3 +127,10 @@ test("migration to 3: 'all connections' starts off once, and the viewport leaves
   const again = migrateSettings({ ...(s as object), edgesEnabled: true } as never, null);
   assert.equal(again.edgesEnabled, true);
 });
+
+test("migration: the removed drag-to-move switch leaves saved settings, whatever it was set to", () => {
+  for (const dragToMove of [true, false]) {
+    const s = migrateSettings({ ...V1, settingsVersion: 3, dragToMove } as never, null) as unknown as Record<string, unknown>;
+    assert.equal("dragToMove" in s, false);
+  }
+});

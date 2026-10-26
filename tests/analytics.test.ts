@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { betweenness, communities, components, cutPoints, degreeRanking, formatShare, routeShare, suggestedLinks } from "../src/analytics";
+import { betweenness, betweennessIsEstimated, communities, components, cutPoints, degreeRanking, formatShare, routeShare, suggestedLinks } from "../src/analytics";
 import { FrontmatterLinkInput, NoteInput } from "../src/connections/types";
 import { buildWorldGraph } from "../src/worldGraph";
 
@@ -267,4 +267,27 @@ test("a betweenness score reads as a share of all routes", () => {
   assert.equal(formatShare(routeShare(10, 2_395)), "<0.1%");
   assert.equal(formatShare(routeShare(0, 2_395)), "0%");
   assert.equal(routeShare(5, 2), 0, "no pairs, no share — never a division by zero");
+});
+
+test("betweenness: a large graph is estimated from a sample, and still finds its bridge", () => {
+  // Two stars of 40 joined through one bridge note: every cross-star route runs through it.
+  const spokes = (hub: string) => Array.from({ length: 40 }, (_, i) => `${hub} ${i}`);
+  const g = world([
+    note("Left", { links: [...spokes("Left"), "Bridge"] }),
+    note("Right", { links: [...spokes("Right"), "Bridge"] }),
+    note("Bridge"),
+    ...spokes("Left").map((t) => note(t)),
+    ...spokes("Right").map((t) => note(t)),
+  ]);
+  const exact = betweenness(g, { limit: 3 });
+  const sampled = betweenness(g, { limit: 3, maxSources: 20 });
+  // Left and Right tie exactly, so only the set of the top three is stable, not their order.
+  assert.deepEqual(sampled.map((r) => r.title).sort(), exact.map((r) => r.title).sort());
+  for (const e of exact) {
+    const s = sampled.find((r) => r.title === e.title)!;
+    const rel = Math.abs(s.score - e.score) / e.score;
+    assert.ok(rel < 0.25, `${e.title}: estimate within 25% (was ${(rel * 100).toFixed(1)}%)`);
+  }
+  assert.equal(betweennessIsEstimated(1500), false);
+  assert.equal(betweennessIsEstimated(1501), true);
 });

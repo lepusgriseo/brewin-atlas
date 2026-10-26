@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { clusterBy, project, unproject } from "../src/cluster";
+import { clusterBy, coversView, inView, padView, project, unproject } from "../src/cluster";
 import { Coord } from "../src/types";
 
 const id = (c: Coord) => c;
@@ -83,4 +83,22 @@ test("every input pin ends up in exactly one cluster", () => {
   }));
   const out = clusterBy(pins, id, 4, 44);
   assert.equal(out.reduce((n, c) => n + c.members.length, 0), pins.length);
+});
+
+test("a pin is in view in whichever world copy the view is looking at", () => {
+  const pacific = { south: -40, west: 150, north: 10, east: 250 }; // panned east past the date line
+  assert.equal(inView({ lat: -17.7, lon: 178.0 }, pacific), true); // Suva
+  assert.equal(inView({ lat: -14.3, lon: -170.7 }, pacific), true); // Pago Pago, stored at -170.7
+  assert.equal(inView({ lat: 51.5, lon: -0.1 }, pacific), false); // London
+  assert.equal(inView({ lat: 21.3, lon: -157.9 }, pacific), false); // Honolulu is north of the view
+  assert.equal(inView({ lat: 0, lon: 0 }, { south: -80, west: -400, north: 80, east: 400 }), true);
+});
+
+test("the drawn area is the view and half again, and a pan inside it needs no redraw", () => {
+  const view = { south: 50, west: -2, north: 52, east: 2 };
+  const drawn = padView(view, 0.5);
+  assert.deepEqual(drawn, { south: 49, west: -4, north: 53, east: 4 });
+  assert.equal(coversView(drawn, { south: 50.5, west: -1, north: 52.5, east: 3 }), true);
+  assert.equal(coversView(drawn, { south: 50.5, west: 1, north: 52.5, east: 5 }), false);
+  assert.equal(coversView({ south: -80, west: -200, north: 80, east: 200 }, { south: 0, west: 170, north: 10, east: 190 }), true);
 });

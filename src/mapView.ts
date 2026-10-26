@@ -20,7 +20,7 @@ import { NotePickerModal } from "./notePickerModal";
 import { PinLayer } from "./pinLayer";
 import { SkeletonLayer } from "./skeleton";
 import { AtlasTileLayer } from "./tileLayer";
-import { Coord, FilterState, Pin } from "./types";
+import { Coord, FilterState, LinkGraph, Pin } from "./types";
 
 type ViewMode = "home" | "map";
 
@@ -28,6 +28,8 @@ export const ATLAS_VIEW_TYPE = "brewin-atlas-map";
 
 const WORLD_CENTRE: L.LatLngExpression = [25, 10];
 const WORLD_ZOOM = 2;
+/** Stands in for the relations graph when no filter on screen reads it. */
+const NO_GRAPH: LinkGraph = { nodes: new Map(), adjacency: new Map(), degree: new Map() };
 /** Close enough to read a city's pins apart, when search lands on one. */
 const REVEAL_ZOOM = 12;
 
@@ -211,7 +213,6 @@ export class AtlasMapView extends ItemView {
 
     this.pinLayer = new PinLayer(this.map, s, {
       onOpen: (path, newLeaf) => void this.openNote(path, newLeaf),
-      onMoved: (path, lat, lon) => void this.plugin.writeCoord(path, lat, lon),
       onContext: (pin, event) => this.showPinMenu(pin, event),
       onSelect: (path) => this.select(path),
       onDeselect: (path) => {
@@ -221,8 +222,12 @@ export class AtlasMapView extends ItemView {
     });
 
     this.map.on("moveend zoomend", () => this.persistViewport());
-    // Clustering depends on zoom, so the pins have to be rebuilt whenever it changes.
-    this.map.on("zoomend", () => this.refresh());
+    // Clustering depends on zoom, so the pins are redrawn whenever it changes — but only the pins:
+    // filters, the panel's facet counts and the connections are the same at every zoom, and
+    // recomputing them over 59,000 pins on each scroll of the wheel was most of a zoom's cost.
+    this.map.on("zoomend", () => this.pinLayer?.render(this.visible, this.selected));
+    // Only the pins near the view are drawn; a pan far enough draws the ones it brings in.
+    this.map.on("moveend", () => this.pinLayer?.followView());
     this.map.on("contextmenu", (e: L.LeafletMouseEvent) => this.showMapMenu(e));
     // While placing, a tap on the map moves the marker. (Otherwise a tap on empty map closes the
     // open card, and closing the card is what lets go of the selected pin.)
@@ -373,7 +378,9 @@ export class AtlasMapView extends ItemView {
     const s = this.plugin.settings;
     const snapshot = this.plugin.store.snapshot();
     const stats = computeHomeStats(snapshot.pins, s.categories);
-    const notes = [...this.plugin.graph().nodes.values()].filter((n) => n.real).length;
+    // A file count, not the relations graph's node count: building that graph to print one number
+    // on the home screen made opening the Atlas wait for it.
+    const notes = this.plugin.worldNoteCount();
     this.home.render(stats, snapshot.rejected.length, { notes, activeNote: this.app.workspace.getActiveFile()?.basename ?? null });
   }
 
@@ -397,7 +404,11 @@ export class AtlasMapView extends ItemView {
     if (!this.pinLayer) return;
     const s = this.plugin.settings;
     const snapshot = this.plugin.store.snapshot();
-    const graph = this.plugin.graph();
+    // The relations graph spans every note in the world folders — about 62,000 — and only the
+    // "connected to" focus and "follow the open note" filters read it. Building it for a plain map
+    // cost more than drawing the map, so it is built when one of those asks.
+    const needsGraph = this.state.focusPath !== null || this.state.followActive;
+    const graph = needsGraph ? this.plugin.graph() : NO_GRAPH;
 
     const { visible, highlighted } = applyFilters({
       pins: snapshot.pins,
@@ -645,6 +656,13 @@ export class AtlasMapView extends ItemView {
           void navigator.clipboard.writeText(formatCoord(pin.coord));
           new Notice("Coordinates copied");
         })
+    );
+    // The only way to move a pin: pins can't be dragged, and placing writes nothing until Save.
+    menu.addItem((i) =>
+      i
+        .setTitle("Move pin…")
+        .setIcon("move")
+        .onClick(() => void this.plugin.placeOnMap(pin.path, pin.title, pin.coord))
     );
     menu.addSeparator();
     PinLayer.fileMenu(this.app, menu, pin.path);

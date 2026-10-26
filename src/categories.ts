@@ -98,6 +98,57 @@ export const DEFAULT_CATEGORIES: CategoryRule[] = [
   // Sub-typed by nested tag — `DataCentre/Hyperscale`, `DataCentre/Colocation`, `DataCentre/AI`,
   // `DataCentre/Planned` — the pattern Mine and Logistics already use.
   { id: "datacentre", label: "Data Centre", colour: "--brewin-atlas-cat-datacentre", icon: "server", tags: ["DataCentre"], folders: ["Data Centre"] },
+  // The internet's physical layer, in three categories so each can be switched off on its own —
+  // together they are thousands of pins, far more than everything else on the map.
+  // Where a submarine cable comes ashore. TeleGeography's landing points mark the town, not the
+  // station building, which each note says. Coral: hue 20°, ΔE 22 light / 24 dark from every
+  // existing colour at worst, including simulated deuteranopia and protanopia.
+  { id: "cablelanding", label: "Cable landing", colour: "--brewin-atlas-cat-cablelanding", icon: "cable", tags: ["Internet/CableLanding"], folders: ["Cable Landing"] },
+  // Internet exchange points, pinned at the building where most of their networks connect.
+  // Violet: ΔE 38 light / 17 dark.
+  { id: "ixp", label: "Internet exchange", colour: "--brewin-atlas-cat-ixp", icon: "network", tags: ["Internet/IXP"], folders: ["Internet Exchange"] },
+  // The companies and bodies behind the network: headquarters (`NetworkIndustry/HQ`) and the
+  // factories that make the equipment, fibre and cable (`NetworkIndustry/Factory`). Not `Network/`:
+  // Brewin LAN already owns `Network/Device` and `Network/VLAN` for the home network's own notes.
+  // Magenta: ΔE 17 in both modes — past sixteen hues the icon carries identity, colour the fast cue.
+  // Wind farms: OpenStreetMap's worldwide, and the UK government's planning database for Britain,
+  // refused schemes included (drawn faded — see pinState). Peach: hue 45°, ΔE 16.8 from every other
+  // colour in both modes, the best a seventeenth hue can do; the `wind` icon carries identity.
+  // Sub-typed by nested tag: `WindFarm/Onshore`, `WindFarm/Offshore`.
+  { id: "windfarm", label: "Wind farm", colour: "--brewin-atlas-cat-windfarm", icon: "wind", tags: ["WindFarm"], folders: ["Wind Farm"] },
+  // Solar farms, sourced the same way: OpenStreetMap for the world (only plants it names or sizes at
+  // 1 MW or more — most of its 111,000 are unnamed rooftop arrays), the planning database for Britain.
+  // Periwinkle: hue 290°, ΔE 18.6 light / 15.1 dark from every other colour. Sun-yellow would be the
+  // obvious pick but is muddy olive on white (ΔE 10.8) and sits on Mine's gold; the `sun` icon says solar.
+  // Sub-typed by nested tag: `SolarFarm/Photovoltaic`, `SolarFarm/Thermal`, `SolarFarm/Floating`, `SolarFarm/Rooftop`.
+  { id: "solarfarm", label: "Solar farm", colour: "--brewin-atlas-cat-solarfarm", icon: "sun", tags: ["SolarFarm"], folders: ["Solar Farm"] },
+  // The rest of the power system, sourced like wind and solar: OpenStreetMap's plants worldwide
+  // (named, or 1 MW or more), the planning database for Britain, refused schemes included. Seven
+  // more hues take the palette to twenty-five, past anything colour alone can separate — each pin
+  // draws its kind's icon in its head, and that is what identity rests on now. The seven were
+  // computed together at one hue per kind across both modes; the worst pair is ΔE 12.1 light /
+  // 12.4 dark (normal vision, deuteranopia, protanopia), against the palette's old worst of 7.0.
+  // Hydro, nuclear, geothermal and bioenergy were held to their customary hues at no cost to that.
+  // Hydropower — run-of-river, reservoir and pumped storage. Indigo blue, hue 296°.
+  // Sub-typed: `Hydropower/RunOfRiver`, `Hydropower/Reservoir`, `Hydropower/PumpedStorage`.
+  { id: "hydro", label: "Hydropower", colour: "--brewin-atlas-cat-hydro", icon: "droplet", tags: ["Hydropower"], folders: ["Hydropower"] },
+  // Geothermal power stations. Crimson, hue 16° — the hot-rock end of the wheel.
+  { id: "geothermal", label: "Geothermal", colour: "--brewin-atlas-cat-geothermal", icon: "thermometer", tags: ["Geothermal"], folders: ["Geothermal"] },
+  // Anything burning or digesting organic matter: dedicated biomass, biogas and anaerobic
+  // digestion, landfill gas, energy from waste. Sage green, hue 148°. Sub-typed: `Bioenergy/Biomass`,
+  // `Bioenergy/Biogas`, `Bioenergy/LandfillGas`, `Bioenergy/Waste`, `Bioenergy/CoFiring`.
+  { id: "bioenergy", label: "Bioenergy", colour: "--brewin-atlas-cat-bioenergy", icon: "leaf", tags: ["Bioenergy"], folders: ["Bioenergy"] },
+  // Tidal stream, tidal range and wave. Violet, hue 308°. Sub-typed: `MarineEnergy/Tidal`, `MarineEnergy/Wave`.
+  { id: "marine", label: "Tidal and wave", colour: "--brewin-atlas-cat-marine", icon: "waves", tags: ["MarineEnergy"], folders: ["Tidal and Wave"] },
+  // Nuclear power stations — low-carbon, not renewable. Amber, hue 84°. `NuclearStation`, not
+  // `Nuclear`: the defence notes already talk about the nuclear estate.
+  { id: "nuclear", label: "Nuclear", colour: "--brewin-atlas-cat-nuclear", icon: "atom", tags: ["NuclearStation"], folders: ["Nuclear"] },
+  // Grid batteries, plus the few other stores that are neither batteries nor pumped hydro
+  // (`EnergyStorage/LiquidAir`, `/CompressedAir`, `/Flywheel`). Lilac, hue 316°.
+  { id: "battery", label: "Battery storage", colour: "--brewin-atlas-cat-battery", icon: "battery-charging", tags: ["BatteryStorage", "EnergyStorage"], folders: ["Battery Storage"] },
+  // Electrolysers making hydrogen — almost all from the UK planning database. Orchid, hue 340°.
+  { id: "hydrogen", label: "Hydrogen", colour: "--brewin-atlas-cat-hydrogen", icon: "flask-conical", tags: ["HydrogenPlant"], folders: ["Hydrogen"] },
+  { id: "network", label: "Network industry", colour: "--brewin-atlas-cat-network", icon: "router", tags: ["NetworkIndustry"], folders: ["Network Industry"] },
   { id: "country", label: "Country", colour: "--text-muted", icon: "flag", tags: ["Countries"], folders: [] },
   { id: "shop", label: "Shop", colour: "--brewin-atlas-cat-shop", icon: "shopping-bag", tags: ["Shop"], folders: ["Shops"] },
   // Everything loose at the atlas root is somewhere the user personally goes — homes, hotels,

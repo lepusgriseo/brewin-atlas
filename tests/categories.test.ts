@@ -30,6 +30,31 @@ test("a tag is not matched by mere prefix", () => {
   assert.equal(tagMatches("Port", "Portugal"), false);
 });
 
+test("each energy layer's tags, nested sub-types included, land in its own kind", () => {
+  const cases: [string, string][] = [
+    ["Hydropower/PumpedStorage", "hydro"],
+    ["Hydropower", "hydro"],
+    ["Geothermal", "geothermal"],
+    ["Bioenergy/LandfillGas", "bioenergy"],
+    ["MarineEnergy/Tidal", "marine"],
+    ["NuclearStation", "nuclear"],
+    ["BatteryStorage", "battery"],
+    ["EnergyStorage/LiquidAir", "battery"],
+    ["HydrogenPlant", "hydrogen"],
+    ["SolarFarm/Floating", "solarfarm"],
+  ];
+  for (const [tag, id] of cases) assert.equal(deriveCategory(note({ tags: [tag], folder: "Germany" }), DEFAULT_CATEGORIES), id, tag);
+  // `Hydrogen` alone is a commodity, not a plant: Acorn's pin stays Processing by its own tag.
+  assert.equal(deriveCategory(note({ tags: ["Processing"], folder: "Processing" }), DEFAULT_CATEGORIES), "processing");
+  assert.equal(deriveCategory(note({ tags: ["Hydrogen"], folder: "Germany" }), DEFAULT_CATEGORIES), "other");
+});
+
+test("every kind has its own colour variable and an icon", () => {
+  const colours = DEFAULT_CATEGORIES.filter((c) => c.id !== "country").map((c) => c.colour);
+  assert.equal(new Set(colours).size, colours.length);
+  for (const c of DEFAULT_CATEGORIES) assert.ok(c.icon, c.id);
+});
+
 test("the tag decides, even against the folder", () => {
   const misfiled = note({ tags: ["CentralBank"], folder: "Port" });
   assert.equal(deriveCategory(misfiled, DEFAULT_CATEGORIES), "bank");
@@ -136,4 +161,40 @@ test("the data centre category matches by tag and by folder", () => {
   assert.equal(deriveCategory(note({ tags: ["DataCentre/Planned"], folder: "" }), DEFAULT_CATEGORIES), "datacentre");
   // And it must not swallow a tag that merely starts with the same letters.
   assert.notEqual(deriveCategory(note({ tags: ["DataCentreAdjacent"], folder: "" }), DEFAULT_CATEGORIES), "datacentre");
+});
+
+test("the internet layer is three categories, each matched by its tag and its folder", () => {
+  for (const [id, tag, folder] of [
+    ["cablelanding", "Internet/CableLanding", "Cable Landing"],
+    ["ixp", "Internet/IXP", "Internet Exchange"],
+    ["network", "NetworkIndustry/HQ", "Network Industry"],
+  ]) {
+    const rule = DEFAULT_CATEGORIES.find((c) => c.id === id);
+    assert.ok(rule, `${id} category is missing`);
+    assert.equal(rule?.colour, `--brewin-atlas-cat-${id}`);
+    assert.equal(deriveCategory(note({ tags: [tag], folder: "" }), DEFAULT_CATEGORIES), id);
+    assert.equal(deriveCategory(note({ tags: [], folder }), DEFAULT_CATEGORIES), id);
+  }
+  // Siblings under Internet/ never claim each other's pins, and factories sit with HQs.
+  assert.equal(deriveCategory(note({ tags: ["Internet/IXP"], folder: "Cable Landing" }), DEFAULT_CATEGORIES), "ixp");
+  assert.equal(deriveCategory(note({ tags: ["NetworkIndustry/Factory"], folder: "" }), DEFAULT_CATEGORIES), "network");
+  // Brewin LAN's home-network tags are not the industry's.
+  assert.equal(deriveCategory(note({ tags: ["Network/Device"], folder: "Elsewhere" }), DEFAULT_CATEGORIES), "other");
+});
+
+test("wind farms are their own category, onshore and offshore alike", () => {
+  const rule = DEFAULT_CATEGORIES.find((c) => c.id === "windfarm");
+  assert.ok(rule, "windfarm category is missing");
+  assert.equal(rule?.icon, "wind");
+  assert.equal(deriveCategory(note({ tags: ["WindFarm/Offshore"], folder: "" }), DEFAULT_CATEGORIES), "windfarm");
+  assert.equal(deriveCategory(note({ tags: [], folder: "Wind Farm" }), DEFAULT_CATEGORIES), "windfarm");
+});
+
+test("solar farms are their own category, and never claim wind farms", () => {
+  const rule = DEFAULT_CATEGORIES.find((c) => c.id === "solarfarm");
+  assert.ok(rule, "solarfarm category is missing");
+  assert.equal(rule?.icon, "sun");
+  assert.equal(deriveCategory(note({ tags: ["SolarFarm/Floating"], folder: "" }), DEFAULT_CATEGORIES), "solarfarm");
+  assert.equal(deriveCategory(note({ tags: [], folder: "Solar Farm" }), DEFAULT_CATEGORIES), "solarfarm");
+  assert.equal(deriveCategory(note({ tags: ["WindFarm/Onshore"], folder: "Wind Farm" }), DEFAULT_CATEGORIES), "windfarm");
 });

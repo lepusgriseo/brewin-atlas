@@ -4,23 +4,47 @@
 // an excerpt would be blank almost every time. The popup is built from the fields instead, which
 // is where all the information in this folder actually lives.
 
-import { App, Menu, Platform, TFile } from "obsidian";
+import { App, getIcon, Menu, Platform, TFile } from "obsidian";
 import * as L from "leaflet";
 
-import { categoryColour, categoryLabel } from "./categories";
-import { clusterBy } from "./cluster";
+import { categoryColour, categoryIcon, categoryLabel } from "./categories";
+import { clusterBy, coversView, inView, padView, View } from "./cluster";
 import { BrewinAtlasSettings } from "./settings";
 import { Coord, Pin } from "./types";
 
-const PIN_SVG = `<svg viewBox="0 0 24 34" width="20" height="28" aria-hidden="true">
-<path d="M12 0C5.7 0 .6 5.1.6 11.4.6 20 12 34 12 34s11.4-14 11.4-22.6C23.4 5.1 18.3 0 12 0z"
+/**
+ * A teardrop with the kind's icon on a disc in its head. Twenty-five kinds is more than colour can
+ * separate, so the icon is what says "hydro" rather than "battery"; it is the same Lucide icon the
+ * filter panel shows beside the kind. 24×34 rather than the old 20×28, or the icon is a smudge.
+ */
+function pinSvg(glyph: string): string {
+  return `<svg viewBox="0 0 24 34" width="24" height="34" aria-hidden="true">
+<path class="brewin-atlas-pin-body" d="M12 0C5.7 0 .6 5.1.6 11.4.6 20 12 34 12 34s11.4-14 11.4-22.6C23.4 5.1 18.3 0 12 0z"
       fill="currentColor" stroke="var(--background-primary)" stroke-width="1.5"/>
-<circle cx="12" cy="11.2" r="4" fill="var(--background-primary)"/>
+<circle class="brewin-atlas-pin-head" cx="12" cy="11.4" r="8"/>
+${glyph}
 </svg>`;
+}
+
+/** Icon markup per Lucide name, built once: a map of 50,000 pins asks for the same twenty-odd. */
+const glyphs = new Map<string, string>();
+
+function glyphFor(name: string): string {
+  let g = glyphs.get(name);
+  if (g === undefined) {
+    // Only the icon's shapes are kept; the wrapper is ours, so the stroke can be thickened — at
+    // 11px Lucide's 2-unit stroke is under a pixel wide.
+    const inner = getIcon(name)?.innerHTML ?? "";
+    g = inner
+      ? `<svg class="brewin-atlas-pin-glyph" x="6.5" y="5.9" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`
+      : "";
+    glyphs.set(name, g);
+  }
+  return g;
+}
 
 export interface PinLayerEvents {
   onOpen: (path: string, newLeaf: boolean) => void;
-  onMoved: (path: string, lat: number, lon: number) => void;
   onContext: (pin: Pin, event: MouseEvent) => void;
   /** A pin's card opened — tapped, or reached from search. */
   onSelect: (path: string) => void;
@@ -38,6 +62,10 @@ export class PinLayer {
   private rendering = false;
   /** A card opened for a pin hidden inside a cluster, which has no marker to hang it on. */
   private looseCard: L.Popup | null = null;
+  /** What the last render drew, so a pan can redraw the same pins around the new view. */
+  private last: { pins: Pin[]; selected: string | null } = { pins: [], selected: null };
+  /** The area the last render drew markers for: the view, and half again on every side. */
+  private drawn: View | null = null;
 
   constructor(
     private map: L.Map,
@@ -52,11 +80,13 @@ export class PinLayer {
     // when the vault's theme changes underneath them.
     const colour = categoryColour(pin.category, this.settings.categories);
     return L.divIcon({
-      className: "brewin-atlas-pin" + (dimmed ? " is-dimmed" : ""),
-      html: `<span style="color: var(${colour})">${PIN_SVG}</span>`,
-      iconSize: [20, 28],
-      iconAnchor: [10, 28],
-      popupAnchor: [0, -26],
+      // A planned pin is drawn hollow and a refused or closed one faded, so a map of planning
+      // records never reads as a map of things that exist.
+      className: "brewin-atlas-pin" + (dimmed ? " is-dimmed" : "") + (pin.state && pin.state !== "built" ? ` is-${pin.state}` : ""),
+      html: `<span style="color: var(${colour})">${pinSvg(glyphFor(categoryIcon(pin.category, this.settings.categories)))}</span>`,
+      iconSize: [24, 34],
+      iconAnchor: [12, 34],
+      popupAnchor: [0, -32],
     });
   }
 
@@ -69,15 +99,22 @@ export class PinLayer {
     this.rendering = true;
     this.group.clearLayers();
     this.markers.clear();
+    this.last = { pins, selected };
 
-    // Clustering is zoom-dependent, so this runs again on every zoom change. Rebuilding 194
-    // markers costs well under a frame; caching them would only buy complexity.
+    // Clustering is zoom-dependent, so this runs again on every zoom change. It runs over every
+    // pin, so clusters don't change as you pan; only markers near the view are then drawn. With
+    // the cable landings and exchanges the map holds thousands of pins, and a marker per pin zoomed
+    // in on one coast was thousands of elements the screen never showed.
     const zoom = this.map.getZoom();
     const clusters = this.settings.clusterEnabled
       ? clusterBy(pins, (p) => p.coord, zoom, this.settings.clusterRadius)
       : pins.map((p) => ({ coord: p.coord, members: [p] }));
+    const b = this.map.getBounds();
+    this.drawn = padView({ south: b.getSouth(), west: b.getWest(), north: b.getNorth(), east: b.getEast() }, 0.5);
 
     for (const cluster of clusters) {
+      // The selected pin is always drawn, so its open card survives a pan away from it.
+      if (!inView(cluster.coord, this.drawn) && !(selected && cluster.members.some((p) => p.path === selected))) continue;
       if (cluster.members.length > 1) {
         this.addCluster(cluster.coord, cluster.members);
         continue;
@@ -85,11 +122,11 @@ export class PinLayer {
       const pin = cluster.members[0];
       const marker = L.marker([pin.coord.lat, pin.coord.lon], {
         icon: this.icon(pin, false),
-        // Desktop only. On a phone, a pan that happens to start on a pin would move the place
-        // and rewrite its note.
-        draggable: this.settings.dragToMove && !Platform.isMobile,
-        // The kind goes in the hover tooltip as well as the alt text: a pin is a coloured dot, and
-        // eleven colours cannot be told apart reliably, so hovering has to be able to answer
+        // Never draggable: a drag that started on a pin rewrote the note's coordinates the moment it
+        // ended, and a pan that clipped a pin sent Dawn to Karachi. "Move pin…" on the right-click
+        // menu does it deliberately — nothing is written until Save.
+        // The kind goes in the hover tooltip as well as the alt text: the icon in the head is small,
+        // and twenty-five colours cannot be told apart, so hovering has to be able to answer
         // "which kind is this?" without a click.
         title: `${pin.title} — ${categoryLabel(pin.category, this.settings.categories)}`,
         keyboard: true,
@@ -104,13 +141,6 @@ export class PinLayer {
         if (!this.rendering) this.events.onDeselect(pin.path);
       });
 
-      if (this.settings.dragToMove && !Platform.isMobile) {
-        marker.on("dragend", () => {
-          const p = marker.getLatLng();
-          this.events.onMoved(pin.path, p.lat, p.lng);
-        });
-      }
-
       marker.on("contextmenu", (e: L.LeafletMouseEvent) => {
         this.events.onContext(pin, e.originalEvent);
       });
@@ -123,6 +153,17 @@ export class PinLayer {
     const keep = selected ? this.markers.get(selected) : null;
     if (keep) this.openQuietly(keep);
     this.rendering = false;
+  }
+
+  /** After a pan: redraw only once the view has left the area last drawn. */
+  followView(): void {
+    if (!this.drawn) return;
+    const b = this.map.getBounds();
+    const view = { south: b.getSouth(), west: b.getWest(), north: b.getNorth(), east: b.getEast() };
+    if (coversView(this.drawn, view)) return;
+    // Keep whichever card is open now, not the one open at the last render.
+    const open = [...this.markers].find(([, m]) => m.isPopupOpen())?.[0] ?? this.last.selected;
+    this.render(this.last.pins, open);
   }
 
   /** Reopen a card without panning to it: the user zoomed somewhere and should stay there. */
@@ -249,6 +290,12 @@ export class PinLayer {
     // Only the configured facet fields, in configured order — a note may carry a dozen keys and
     // a popup listing all of them stops being readable.
     const rows = el.createDiv({ cls: "brewin-atlas-popup-fields" });
+    // Plain facts first (status, capacity…): a link field cannot carry a number or a stage.
+    for (const [key, value] of pin.details ?? []) {
+      const row = rows.createDiv({ cls: "brewin-atlas-popup-row" });
+      row.createSpan({ cls: "brewin-atlas-popup-key", text: key });
+      row.createSpan({ cls: "brewin-atlas-popup-values", text: value });
+    }
     for (const field of this.settings.facetFields) {
       const values = pin.fields.get(field);
       if (!values?.length) continue;

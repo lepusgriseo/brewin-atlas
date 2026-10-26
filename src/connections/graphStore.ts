@@ -9,9 +9,9 @@ import { FrontmatterLinkInput, GraphInput, LinkGraph, NoteInput } from "./types"
  * Everything downstream — graph, paths, neighbourhood, suggestions — takes plain data, which is
  * what lets all of it be tested against literal fixtures with no Obsidian mocking.
  *
- * A full rebuild over ~2,700 in-scope notes is single-digit milliseconds, so there is no
- * incremental maintenance here: edits just drop the cache and the next read rebuilds. That
- * complexity budget is spent on the text index instead, where it actually buys something.
+ * There is no incremental maintenance here: edits just drop the cache and the next read rebuilds.
+ * At ~62,000 notes (October 2026) the snapshot is ~0.15–0.3 s and the world graph built from it
+ * another ~0.5 s, which is why the map no longer builds it unless a filter reads it.
  */
 export class GraphStore {
   private cached: LinkGraph | null = null;

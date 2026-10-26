@@ -11,8 +11,10 @@ topic (a place flies the map to it, anything else opens in Relations), tiles for
 Analytics and Connections, and the numbers — what is mapped, where, and what is tracked.
 
 **Map.** Any note with a `location:` field is a pin. Pins are grouped into categories — each with a
-tag, a folder, a [Lucide](https://lucide.dev) icon and a colour — clustered at low zoom and
-filterable by frontmatter facets (country, products, operators, owner…). The map stays clean until
+tag, a folder, a [Lucide](https://lucide.dev) icon and a colour — clustered at low zoom, drawn only
+around the part of the map on screen (so thousands of pins stay smooth on a phone), drawn
+hollow when a note's `Status:` says it is not built yet and faded when it says refused, withdrawn
+or closed, and filterable by frontmatter facets (country, products, operators, owner…). The map stays clean until
 you tap a pin: its card opens (with *Open note* and *Relations*) and its connections light up — the
 places sharing its owner, operator or partners, joined through a hub. A filtered map draws the
 connections within what is left; *all connections* in the status bar draws every one. *Add place*

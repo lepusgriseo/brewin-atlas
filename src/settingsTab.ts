@@ -249,18 +249,6 @@ export class BrewinAtlasSettingTab extends PluginSettingTab {
     new Setting(containerEl).setName("Editing").setHeading();
 
     new Setting(containerEl)
-      .setName("Drag pins to move them")
-      .setDesc(
-        "Desktop only — on a phone, a pan that starts on a pin would move it. Dragging rewrites the note's coordinates. Obsidian rewrites the whole frontmatter block when it does this, so a bare `location: 51.5,-0.1` comes back quoted and other keys may be reordered."
-      )
-      .addToggle((t) =>
-        t.setValue(s.dragToMove).onChange(async (v) => {
-          s.dragToMove = v;
-          await this.save();
-        })
-      );
-
-    new Setting(containerEl)
       .setName("Template folder")
       .setDesc("Searched for `<Kind> Template.md` when a new place is created.")
       .addText((t) =>

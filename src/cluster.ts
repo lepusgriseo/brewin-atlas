@@ -83,3 +83,35 @@ export function clusterBy<T>(
   }
   return out;
 }
+
+/** The part of the map on screen, in degrees. West may exceed east's range when the view crosses ±180°. */
+export interface View {
+  south: number;
+  west: number;
+  north: number;
+  east: number;
+}
+
+/**
+ * Is this point inside the view? Longitude is tried in all three world copies, because with
+ * `worldCopyJump` the view can run past the date line (west 150°, east 250°) while every pin is
+ * stored between -180° and 180°.
+ */
+export function inView(coord: Coord, view: View): boolean {
+  if (coord.lat < view.south || coord.lat > view.north) return false;
+  if (view.east - view.west >= 360) return true;
+  return [coord.lon, coord.lon + 360, coord.lon - 360].some((lon) => lon >= view.west && lon <= view.east);
+}
+
+/** The view grown by `fraction` of its own size on every side, so a short pan needs no redraw. */
+export function padView(view: View, fraction: number): View {
+  const dLat = (view.north - view.south) * fraction;
+  const dLon = (view.east - view.west) * fraction;
+  return { south: view.south - dLat, west: view.west - dLon, north: view.north + dLat, east: view.east + dLon };
+}
+
+/** Does `outer` cover all of `inner`? */
+export function coversView(outer: View, inner: View): boolean {
+  if (outer.east - outer.west >= 360) return inner.south >= outer.south && inner.north <= outer.north;
+  return inner.south >= outer.south && inner.north <= outer.north && inner.west >= outer.west && inner.east <= outer.east;
+}
