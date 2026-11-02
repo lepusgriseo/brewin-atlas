@@ -14,6 +14,8 @@ import { HomeView } from "./homeView";
 import { computeHomeStats } from "./homeStats";
 import { HubLayer } from "./hubLayer";
 import { buildHubs, connectionsToDraw, spokeCount } from "./hubs";
+import { CableLayer } from "./cableLayer";
+import { CableRoute, cablesLandingAt } from "./cables";
 import type BrewinAtlasPlugin from "./main";
 import { whenShown } from "./visibility";
 import { NotePickerModal } from "./notePickerModal";
@@ -54,6 +56,12 @@ export class AtlasMapView extends ItemView {
   private skeleton: SkeletonLayer | null = null;
   private pinLayer: PinLayer | null = null;
   private hubLayer: HubLayer | null = null;
+  private cableLayer: CableLayer | null = null;
+  private cables: CableRoute[] = [];
+  /** The plugin's `cableVersion` the drawn routes came from; a mismatch means read them again. */
+  private cablesDrawn = -1;
+  /** A cable whose card is open: it stays lit, and so do the places it lands. */
+  private selectedCable: CableRoute | null = null;
   private panel: FilterPanel | null = null;
   private resizeObserver: ResizeObserver | null = null;
   private statusEl: HTMLElement | null = null;
@@ -175,6 +183,11 @@ export class AtlasMapView extends ItemView {
         this.refresh();
       },
       onPickFocus: () => this.pickFocus(),
+      onCablesToggle: (on) => {
+        this.plugin.settings.cablesEnabled = on;
+        void this.plugin.saveSettings();
+        void this.syncCables();
+      },
     });
 
     const s = this.plugin.settings;
@@ -202,6 +215,23 @@ export class AtlasMapView extends ItemView {
       void this.skeleton.addTo(this.map);
     }
     if (s.tilesEnabled) this.addTiles();
+
+    // Cable routes sit in their own pane under the spokes and the pins (see cableLayer.ts).
+    this.cableLayer = new CableLayer(this.map, this.app, {
+      onOpen: (path, newLeaf) => void this.openNote(path, newLeaf),
+      onRelations: (path) => void this.plugin.showRelationsFor(path),
+      onSelect: (route) => {
+        this.selectedCable = route;
+        // Closing a cable's card hands the pins' highlighting back to the connections and filters.
+        if (!route) this.drawConnections();
+        this.lightCables();
+      },
+      passThrough: (latlng) => {
+        if (!this.placing) return false;
+        this.movePlacingMarker(latlng);
+        return true;
+      },
+    });
 
     // Hubs before pins, so a spoke never draws over the pin it points at.
     this.hubLayer = new HubLayer(this.map, {
@@ -270,6 +300,9 @@ export class AtlasMapView extends ItemView {
     this.tiles = null;
     this.pinLayer = null;
     this.hubLayer = null;
+    this.cableLayer = null;
+    this.selectedCable = null;
+    this.cablesDrawn = -1;
     this.panel = null;
     this.panelEl = null;
     this.backdropEl = null;
@@ -424,6 +457,8 @@ export class AtlasMapView extends ItemView {
 
     this.pinLayer.render(visible, this.selected);
     this.drawConnections();
+    void this.syncCables();
+    this.lightCables();
 
     const facets = buildFacetsFor(
       snapshot.pins,
@@ -442,6 +477,42 @@ export class AtlasMapView extends ItemView {
     if (this.selected === path) return;
     this.selected = path;
     this.drawConnections();
+    this.lightCables();
+  }
+
+  /** Read the cable routes again if they changed since they were drawn, and show or hide them. */
+  private async syncCables(): Promise<void> {
+    const layer = this.cableLayer;
+    if (!layer) return;
+    layer.setVisible(this.plugin.settings.cablesEnabled);
+    const version = this.plugin.cableVersion;
+    if (version === this.cablesDrawn) return;
+    this.cablesDrawn = version;
+    const routes = await this.plugin.cableRoutes();
+    // Another refresh may have started a newer read while this one waited.
+    if (version !== this.plugin.cableVersion || this.cableLayer !== layer) return;
+    this.cables = routes;
+    layer.setRoutes(routes);
+    this.lightCables();
+  }
+
+  /**
+   * A tapped cable lights itself and the places it lands; a tapped landing lights the cables that
+   * come ashore there. With neither, every cable is drawn alike.
+   */
+  private lightCables(): void {
+    if (!this.cableLayer) return;
+    const cable = this.selectedCable;
+    if (cable) {
+      this.cableLayer.setLit(new Set([cable.id]));
+      const landings = cable.note
+        ? new Set(this.visible.filter((p) => p.fields.get("Cables")?.some((v) => v.path === cable.note)).map((p) => p.path))
+        : null;
+      this.pinLayer?.setHighlight(landings && landings.size > 0 ? landings : null);
+      return;
+    }
+    const pin = this.selected ? this.visible.find((p) => p.path === this.selected) : undefined;
+    this.cableLayer.setLit(cablesLandingAt(pin, this.cables));
   }
 
   /**

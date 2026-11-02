@@ -19,10 +19,17 @@ you tap a pin: its card opens (with *Open note* and *Relations*) and its connect
 places sharing its owner, operator or partners, joined through a hub. A filtered map draws the
 connections within what is left; *all connections* in the status bar draws every one. *Add place*
 and the health report's *Place on map* put a marker down to move by tapping, written only on *Save*.
-Pins can be dragged to correct a coordinate on desktop (never on a phone, where a pan starting on a
-pin would move it). Tiles come from OpenStreetMap by default, or it draws a vector skeleton with no
-tiles at all. A health panel lists places with no coordinates, unreadable coordinates or nothing
-linking to them.
+Pins cannot be dragged — a pan that clipped one used to rewrite its note — so a pin is moved with
+*Move pin…* on its right-click menu, the same tap-then-*Save* marker. Each pin carries its
+category's icon in its head, since past a couple of dozen categories colour alone cannot tell them
+apart. Tiles come from OpenStreetMap by default, or it draws a vector skeleton with no tiles at all.
+A health panel lists places with no coordinates, unreadable coordinates or nothing linking to them.
+
+**Cable routes.** Submarine cables are drawn as lines under the pins, from a GeoJSON route file in
+the vault (one feature per cable, naming its note in `properties.note`), each in its own colour and
+dashed if planned. Hover a line for its name; tap it for a card built from the cable's note (status,
+year, length, owners) while the places it lands light up; tap a landing pin and the cables that come
+ashore there light up. *Submarine cable routes* in the filter panel hides them.
 
 **Relations.** A focus note's neighbourhood as rings, out to as many hops as you ask for, with edges
 coloured by the field that made them: `up:`, body links, and every frontmatter link field. Hub notes
@@ -54,6 +61,11 @@ count: raw counts answer "Crude oil ↔ Natural gas, 98 shared", which is true a
   does not exist becomes a bridge rather than being dropped.
 - **Feed**: one note per article, tagged `Article` and `Source/<name>`, plus a `Watch` tag for
   entities to follow.
+- **Cable routes**: a GeoJSON FeatureCollection at the path in settings, `MultiLineString` (or
+  `LineString`) features whose properties carry `id`, `name`, `note` (the cable note's vault path),
+  `status` and `colour`. A cable landing's `Cables:` links decide which lines a tapped landing
+  lights. The plugin ships no route data; the vault this was built for makes the file from
+  TeleGeography's Submarine Cable Map, whose routes are drawn approximations under CC BY-NC-SA 3.0.
 
 ## Views, commands, settings
 

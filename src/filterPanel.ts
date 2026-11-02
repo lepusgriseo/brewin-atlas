@@ -14,6 +14,7 @@ export interface FilterPanelEvents {
   onHopsChange: (hops: number) => void;
   onFollowActiveChange: (follow: boolean) => void;
   onPickFocus: () => void;
+  onCablesToggle: (on: boolean) => void;
 }
 
 /** How many values a section shows before it needs asking. */
@@ -44,6 +45,7 @@ export class FilterPanel {
 
     this.renderHeader(state, shown);
     this.renderFocus(state);
+    this.renderLayers();
     this.renderSearch();
     for (const facet of facets) this.renderFacet(facet, state);
   }
@@ -122,6 +124,17 @@ export class FilterPanel {
     const label = follow.createEl("label", { text: "Follow the open note" });
     label.htmlFor = check.id;
     check.addEventListener("change", () => this.events.onFollowActiveChange(check.checked));
+  }
+
+  /** Map layers that are not pins — for now, the submarine cable routes. */
+  private renderLayers(): void {
+    const box = this.el.createDiv({ cls: "brewin-atlas-follow brewin-atlas-layers" });
+    const check = box.createEl("input", { type: "checkbox" });
+    check.checked = this.settings.cablesEnabled;
+    check.id = "brewin-atlas-cables-on";
+    const label = box.createEl("label", { text: "Submarine cable routes" });
+    label.htmlFor = check.id;
+    check.addEventListener("change", () => this.events.onCablesToggle(check.checked));
   }
 
   private renderSearch(): void {

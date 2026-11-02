@@ -237,6 +237,30 @@ export class BrewinAtlasSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
+      .setName("Submarine cable routes")
+      .setDesc("Draw each cable's route under the pins, in TeleGeography's colours; planned cables dashed. Also switchable from the filter panel.")
+      .addToggle((t) =>
+        t.setValue(s.cablesEnabled).onChange(async (v) => {
+          s.cablesEnabled = v;
+          await this.save();
+        })
+      );
+
+    new Setting(containerEl)
+      .setName("Cable route file")
+      .setDesc("A GeoJSON file in the vault, one feature per cable, each naming its note in `properties.note`.")
+      .addText((t) =>
+        t
+          .setPlaceholder(DEFAULT_SETTINGS.cableRoutesPath)
+          .setValue(s.cableRoutesPath)
+          .onChange(async (v) => {
+            s.cableRoutesPath = v.trim() || DEFAULT_SETTINGS.cableRoutesPath;
+            this.plugin.dropCableRoutes();
+            await this.save();
+          })
+      );
+
+    new Setting(containerEl)
       .setName("Group nearby pins")
       .setDesc("Merge pins that would overlap into a numbered badge.")
       .addToggle((t) =>

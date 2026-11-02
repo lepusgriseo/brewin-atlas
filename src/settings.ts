@@ -148,6 +148,13 @@ export interface BrewinAtlasSettings {
    */
   tileUserAgent: string;
   skeletonEnabled: boolean;
+  /** Draw submarine cable routes under the pins. Switched from the filter panel too. */
+  cablesEnabled: boolean;
+  /**
+   * The route file: a GeoJSON FeatureCollection, one feature per cable, each naming its note in
+   * `properties.note`. Built from TeleGeography's Submarine Cable Map by a script outside the plugin.
+   */
+  cableRoutesPath: string;
   clusterEnabled: boolean;
   /** Pixel radius within which pins merge into a count badge. */
   clusterRadius: number;
@@ -306,6 +313,8 @@ export const DEFAULT_SETTINGS: BrewinAtlasSettings = {
   tileAttribution: "© OpenStreetMap contributors",
   tileUserAgent: "BrewinAtlas/1.0 (Obsidian plugin; personal vault use)",
   skeletonEnabled: true,
+  cablesEnabled: true,
+  cableRoutesPath: "05_Resources/Computer Science/Networking/Internet/Submarine Cables/Cable routes.geojson",
   clusterEnabled: true,
   clusterRadius: 44,
 

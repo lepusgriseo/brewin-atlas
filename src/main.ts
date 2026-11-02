@@ -1,7 +1,8 @@
-import { Notice, Plugin, TFile, WorkspaceLeaf } from "obsidian";
+import { Notice, Plugin, TFile, WorkspaceLeaf, normalizePath } from "obsidian";
 
 import { normalizeKey } from "./article";
 import { AtlasStore } from "./atlasStore";
+import { CableRoute, parseCableRoutes } from "./cables";
 import { FALLBACK_CATEGORY, deriveCategory } from "./categories";
 import { formatCoord } from "./coords";
 import { isoDate } from "./dates";
@@ -40,6 +41,9 @@ export default class BrewinAtlasPlugin extends Plugin {
   private graphCache: { atlas: LinkGraph; engine: EngineGraph } | null = null;
   private entityPaths: Map<string, string> | null = null;
   private worldNotes_: number | null = null;
+  private cableCache: Promise<CableRoute[]> | null = null;
+  /** Bumped whenever the cable routes must be read again; a map view compares it with what it drew. */
+  cableVersion = 0;
   private refreshQueued = false;
   /** Folders whose edits can change a snapshot; recomputed when a setting changes them. */
   private scope: string[] = [];
@@ -86,6 +90,14 @@ export default class BrewinAtlasPlugin extends Plugin {
       this.awaitingResolve = true;
       this.queueRefresh();
     };
+    // The route file is rebuilt outside Obsidian; when it changes or first appears, the cables are read again.
+    const routeFileChanged = (file: { path: string }) => {
+      if (file.path !== normalizePath(this.settings.cableRoutesPath)) return;
+      this.dropCableRoutes();
+      this.refreshViews();
+    };
+    this.registerEvent(this.app.vault.on("modify", routeFileChanged));
+    this.registerEvent(this.app.vault.on("create", routeFileChanged));
     this.registerEvent(this.app.vault.on("create", structural));
     this.registerEvent(this.app.vault.on("delete", structural));
     this.registerEvent(this.app.vault.on("rename", structural));
@@ -200,6 +212,27 @@ export default class BrewinAtlasPlugin extends Plugin {
     return this.connections.graphStore
       .snapshot()
       .notes.filter((n) => folders.some((root) => n.path === root + ".md" || n.path.startsWith(root + "/")));
+  }
+
+  /**
+   * The submarine cable routes, read once from the route file and kept. A missing or unreadable file
+   * gives no cables rather than an error: the map is still a map without them.
+   */
+  cableRoutes(): Promise<CableRoute[]> {
+    if (!this.cableCache) {
+      const path = normalizePath(this.settings.cableRoutesPath);
+      this.cableCache = this.app.vault.adapter
+        .read(path)
+        .then(parseCableRoutes)
+        .catch(() => [] as CableRoute[]);
+    }
+    return this.cableCache;
+  }
+
+  /** Forget the routes, so the next map refresh reads the file again. */
+  dropCableRoutes(): void {
+    this.cableCache = null;
+    this.cableVersion++;
   }
 
   /** How many notes the world folders hold — the home screen's "notes they relate to". */

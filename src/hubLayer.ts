@@ -9,16 +9,29 @@ export interface HubLayerEvents {
   onSelect: (field: string, key: string) => void;
 }
 
+/** Where the overlay pane sits. The spokes have it to themselves, click-through. */
+const SPOKE_PANE = "brewin-atlas-spokes";
+const SPOKE_Z = 400;
+
 export class HubLayer {
   private group: L.LayerGroup;
   // Spokes go on a canvas: a fully drawn atlas is several hundred lines, and that many SVG
   // paths repositioned on every pan is the difference between smooth and not.
-  private renderer = L.canvas({ padding: 0.3 });
+  private renderer: L.Canvas;
 
   constructor(
     map: L.Map,
     private events: HubLayerEvents
   ) {
+    // A canvas covers the whole map and takes every pointer event that reaches it, whatever it has
+    // drawn. The spokes are not interactive, so their pane lets events through — otherwise this
+    // canvas would sit over the cable routes' and swallow every hover and tap meant for a cable.
+    if (!map.getPane(SPOKE_PANE)) {
+      const pane = map.createPane(SPOKE_PANE);
+      pane.style.zIndex = String(SPOKE_Z);
+      pane.style.pointerEvents = "none";
+    }
+    this.renderer = L.canvas({ padding: 0.3, pane: SPOKE_PANE });
     this.group = L.layerGroup().addTo(map);
   }
 
