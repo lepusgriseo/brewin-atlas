@@ -3,7 +3,7 @@ import { App, Notice, PluginSettingTab, Setting } from "obsidian";
 import { DEFAULT_CATEGORIES } from "./categories";
 import type BrewinAtlasPlugin from "./main";
 import { ConnectionsSettingsSection } from "./connections/connectionsSettingsTab";
-import { DEFAULT_SETTINGS } from "./settings";
+import { DEFAULT_SETTINGS, ROUTE_LAYERS } from "./settings";
 
 /** Comma-separated text ⇄ string[], trimming and dropping blanks. */
 function parseList(text: string): string[] {
@@ -236,29 +236,29 @@ export class BrewinAtlasSettingTab extends PluginSettingTab {
         })
       );
 
-    new Setting(containerEl)
-      .setName("Submarine cable routes")
-      .setDesc("Draw each cable's route under the pins, in TeleGeography's colours; planned cables dashed. Also switchable from the filter panel.")
-      .addToggle((t) =>
-        t.setValue(s.cablesEnabled).onChange(async (v) => {
-          s.cablesEnabled = v;
-          await this.save();
-        })
-      );
-
-    new Setting(containerEl)
-      .setName("Cable route file")
-      .setDesc("A GeoJSON file in the vault, one feature per cable, each naming its note in `properties.note`.")
-      .addText((t) =>
-        t
-          .setPlaceholder(DEFAULT_SETTINGS.cableRoutesPath)
-          .setValue(s.cableRoutesPath)
-          .onChange(async (v) => {
-            s.cableRoutesPath = v.trim() || DEFAULT_SETTINGS.cableRoutesPath;
-            this.plugin.dropCableRoutes();
+    // Each kind of route: a switch, and the file it is read from.
+    for (const layer of ROUTE_LAYERS) {
+      const own = s.routeLayers[layer.id];
+      new Setting(containerEl)
+        .setName(layer.label)
+        .setDesc("Draw these routes under the pins. Also switchable from the filter panel. Route file: a GeoJSON file in the vault, one feature per route, naming its note in `properties.note`.")
+        .addToggle((t) =>
+          t.setValue(own.enabled).onChange(async (v) => {
+            own.enabled = v;
             await this.save();
           })
-      );
+        )
+        .addText((t) =>
+          t
+            .setPlaceholder(layer.path)
+            .setValue(own.path)
+            .onChange(async (v) => {
+              own.path = v.trim() || layer.path;
+              this.plugin.dropRoutes();
+              await this.save();
+            })
+        );
+    }
 
     new Setting(containerEl)
       .setName("Group nearby pins")

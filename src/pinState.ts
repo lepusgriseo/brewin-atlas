@@ -8,7 +8,7 @@
 export type PinState = "built" | "planned" | "gone";
 
 /** Not happening, or no longer there. Checked first: "Planning permission expired" is gone. */
-const GONE = /refus|withdr[ae]wn|abandon|expir|decommission|dismantl|retired|closed|cancel|rejected|shelved|superseded|revised|demolish|disused|mothball|shut ?down/i;
+const GONE = /refus|withdr[ae]wn|abandon|expir|decommission|dismantl|retired|closed|cancel|rejected|shelved|superseded|revised|demolish|disused|mothball|shut ?down|\bidled?\b/i;
 /** Not built yet — anywhere from an idea to the cranes being on site. */
 const PLANNED = /plan|propos|consent|permit|approv|awaiting|submitted|application|announced|construction|pre-?construction|development|appeal/i;
 
@@ -30,8 +30,23 @@ export const CARD_FIELDS: { key: string; label: string; suffix?: string }[] = [
   { key: "MW", label: "Capacity", suffix: " MW" },
   // A battery's other number: how much it holds, so how long it can keep that output up.
   { key: "MWh", label: "Storage", suffix: " MWh" },
+  // An LNG terminal's two numbers, kept apart: importing and exporting capacity are not the same thing.
+  { key: "Export capacity", label: "Export", suffix: " Mt a year" },
+  { key: "Import capacity", label: "Import", suffix: " Mt a year" },
+  // A shipping chokepoint's traffic, and the oil through it where EIA counts it.
+  { key: "Ships a year", label: "Ships a year" },
+  { key: "Tankers a year", label: "Tankers a year" },
+  { key: "Oil million bpd", label: "Oil", suffix: " million barrels a day" },
   { key: "Turbines", label: "Turbines" },
   { key: "Opened", label: "Opened" },
+  // A gas or oil power station's fuel: gas, oil, or both.
+  { key: "Fuel", label: "Fuel" },
+  // A mine's or terminal's tonnage, a field's reserves, a methane plume's rate and date.
+  { key: "Production Mt", label: "Production", suffix: " Mt a year" },
+  { key: "Capacity Mt", label: "Capacity", suffix: " Mt a year" },
+  { key: "Reserves Mboe", label: "Reserves", suffix: " million boe" },
+  { key: "Methane kg per hour", label: "Methane", suffix: " kg an hour" },
+  { key: "Observed", label: "Seen" },
   { key: "Operator", label: "Operator" },
 ];
 

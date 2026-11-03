@@ -148,13 +148,12 @@ export interface BrewinAtlasSettings {
    */
   tileUserAgent: string;
   skeletonEnabled: boolean;
-  /** Draw submarine cable routes under the pins. Switched from the filter panel too. */
-  cablesEnabled: boolean;
   /**
-   * The route file: a GeoJSON FeatureCollection, one feature per cable, each naming its note in
-   * `properties.note`. Built from TeleGeography's Submarine Cable Map by a script outside the plugin.
+   * Each kind of route drawn under the pins, by kind id (see ROUTE_LAYER_DEFAULTS): shown or not, and the GeoJSON
+   * file it comes from — one feature per route, naming its note in `properties.note`, built by a script outside
+   * the plugin. Switched from the filter panel too.
    */
-  cableRoutesPath: string;
+  routeLayers: Record<string, RouteLayerSetting>;
   clusterEnabled: boolean;
   /** Pixel radius within which pins merge into a count badge. */
   clusterRadius: number;
@@ -287,6 +286,31 @@ export const ANALYTICS_DEFAULTS: AnalyticsOptions = {
   lastTab: "structure",
 };
 
+/** One kind of route drawn under the pins: shown or not, and its route file. */
+export interface RouteLayerSetting {
+  enabled: boolean;
+  path: string;
+}
+
+const COMMODITIES = "05_Resources/Sciences/Geology/Commodities";
+
+/**
+ * The kinds of route, in drawing order (the first lies lowest), with their switch labels and default files. How each
+ * is drawn and what its card says live in routeLayer.ts, keyed by the same ids.
+ */
+export const ROUTE_LAYERS: { id: string; label: string; path: string }[] = [
+  { id: "sealanes", label: "Shipping lanes", path: "05_Resources/Geography/Shipping/Shipping lanes.geojson" },
+  { id: "rail", label: "Resource railways", path: `${COMMODITIES}/Resource Railways/Railway routes.geojson` },
+  { id: "power", label: "Subsea power cables", path: `${COMMODITIES}/Power Cables/Power cable routes.geojson` },
+  { id: "oil", label: "Oil pipelines", path: `${COMMODITIES}/Oil Pipelines/Oil pipeline routes.geojson` },
+  { id: "gas", label: "Gas pipelines", path: `${COMMODITIES}/Gas Pipelines/Gas pipeline routes.geojson` },
+  { id: "cables", label: "Submarine cable routes", path: "05_Resources/Computer Science/Networking/Internet/Submarine Cables/Cable routes.geojson" },
+];
+
+export function routeLayerDefaults(): Record<string, RouteLayerSetting> {
+  return Object.fromEntries(ROUTE_LAYERS.map((l) => [l.id, { enabled: true, path: l.path }]));
+}
+
 export const DEFAULT_SETTINGS: BrewinAtlasSettings = {
   atlasFolder: "05_Resources/Atlas",
   locationField: "location",
@@ -313,8 +337,7 @@ export const DEFAULT_SETTINGS: BrewinAtlasSettings = {
   tileAttribution: "© OpenStreetMap contributors",
   tileUserAgent: "BrewinAtlas/1.0 (Obsidian plugin; personal vault use)",
   skeletonEnabled: true,
-  cablesEnabled: true,
-  cableRoutesPath: "05_Resources/Computer Science/Networking/Internet/Submarine Cables/Cable routes.geojson",
+  routeLayers: routeLayerDefaults(),
   clusterEnabled: true,
   clusterRadius: 44,
 
@@ -413,6 +436,18 @@ export function migrateSettings(
     excludedHubNotes: [...WORLD_PATH_DEFAULTS.excludedHubNotes],
     ...(loaded?.worldPath ?? {}),
   };
+  // Route layers merge by kind, so a file saved before a kind existed still gets it. Before 1.10 the two kinds
+  // there were had their own keys; carry the user's choices across and drop the keys.
+  const legacyRoutes = (loaded ?? {}) as Partial<Record<"cablesEnabled" | "cableRoutesPath" | "gasEnabled" | "gasRoutesPath", unknown>>;
+  merged.routeLayers = routeLayerDefaults();
+  for (const [id, saved] of Object.entries(loaded?.routeLayers ?? {})) {
+    if (merged.routeLayers[id] && saved) merged.routeLayers[id] = { ...merged.routeLayers[id], ...saved };
+  }
+  if (typeof legacyRoutes.cablesEnabled === "boolean") merged.routeLayers.cables.enabled = legacyRoutes.cablesEnabled;
+  if (typeof legacyRoutes.cableRoutesPath === "string" && legacyRoutes.cableRoutesPath) merged.routeLayers.cables.path = legacyRoutes.cableRoutesPath;
+  if (typeof legacyRoutes.gasEnabled === "boolean") merged.routeLayers.gas.enabled = legacyRoutes.gasEnabled;
+  if (typeof legacyRoutes.gasRoutesPath === "string" && legacyRoutes.gasRoutesPath) merged.routeLayers.gas.path = legacyRoutes.gasRoutesPath;
+  for (const k of ["cablesEnabled", "cableRoutesPath", "gasEnabled", "gasRoutesPath"]) delete (merged as unknown as Record<string, unknown>)[k];
   // Categories are stored in data.json, so a list saved before a category existed keeps the map
   // from ever seeing it — the live file still held nine when Logistics and Country had been in the
   // code for months, which quietly greyed out every pin of both. Merge by id: anything the user

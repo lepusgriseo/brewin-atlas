@@ -41,6 +41,18 @@ test("each energy layer's tags, nested sub-types included, land in its own kind"
     ["BatteryStorage", "battery"],
     ["EnergyStorage/LiquidAir", "battery"],
     ["HydrogenPlant", "hydrogen"],
+    ["GasPipelinePoint/Landfall", "pipelinepoint"],
+    ["GasPipelinePoint/Endpoint", "pipelinepoint"],
+    ["LNGTerminal/Export", "lng"],
+    ["LNGTerminal/Floating", "lng"],
+    ["OilPipelinePoint/Landfall", "pipelinepoint"],
+    ["PowerCablePoint/Landfall", "powercablepoint"],
+    ["PowerCablePoint/Terminus", "powercablepoint"],
+    ["Chokepoint", "chokepoint"],
+    ["CoalPlant/CHP", "coalplant"],
+    ["GasPlant/MultiFuel", "gasplant"],
+    ["MethanePlume/Landfill", "methaneplume"],
+    ["OilField/Gas", "oilfield"],
     ["SolarFarm/Floating", "solarfarm"],
   ];
   for (const [tag, id] of cases) assert.equal(deriveCategory(note({ tags: [tag], folder: "Germany" }), DEFAULT_CATEGORIES), id, tag);

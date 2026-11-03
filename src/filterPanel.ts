@@ -14,7 +14,9 @@ export interface FilterPanelEvents {
   onHopsChange: (hops: number) => void;
   onFollowActiveChange: (follow: boolean) => void;
   onPickFocus: () => void;
-  onCablesToggle: (on: boolean) => void;
+  /** The kinds of route this map has, for a switch each: only kinds whose route file gave routes. */
+  routeLayers: () => { id: string; label: string; on: boolean }[];
+  onRouteToggle: (id: string, on: boolean) => void;
 }
 
 /** How many values a section shows before it needs asking. */
@@ -126,15 +128,23 @@ export class FilterPanel {
     check.addEventListener("change", () => this.events.onFollowActiveChange(check.checked));
   }
 
-  /** Map layers that are not pins — for now, the submarine cable routes. */
+  /** Draw the route switches again, once the route files have been read. */
+  refreshLayers(): void {
+    if (this.state) this.render(this.facets, this.state, this.focusTitle, this.lastShown);
+  }
+
+  /** Map layers that are not pins: the routes drawn under them. */
   private renderLayers(): void {
-    const box = this.el.createDiv({ cls: "brewin-atlas-follow brewin-atlas-layers" });
-    const check = box.createEl("input", { type: "checkbox" });
-    check.checked = this.settings.cablesEnabled;
-    check.id = "brewin-atlas-cables-on";
-    const label = box.createEl("label", { text: "Submarine cable routes" });
-    label.htmlFor = check.id;
-    check.addEventListener("change", () => this.events.onCablesToggle(check.checked));
+    const layer = (id: string, text: string, on: boolean, change: (on: boolean) => void) => {
+      const box = this.el.createDiv({ cls: "brewin-atlas-follow brewin-atlas-layers" });
+      const check = box.createEl("input", { type: "checkbox" });
+      check.checked = on;
+      check.id = id;
+      const label = box.createEl("label", { text });
+      label.htmlFor = check.id;
+      check.addEventListener("change", () => change(check.checked));
+    };
+    for (const l of this.events.routeLayers()) layer(`brewin-atlas-route-${l.id}`, l.label, l.on, (on) => this.events.onRouteToggle(l.id, on));
   }
 
   private renderSearch(): void {

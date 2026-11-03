@@ -2,7 +2,7 @@ import { Notice, Plugin, TFile, WorkspaceLeaf, normalizePath } from "obsidian";
 
 import { normalizeKey } from "./article";
 import { AtlasStore } from "./atlasStore";
-import { CableRoute, parseCableRoutes } from "./cables";
+import { Route, parseRoutes } from "./routes";
 import { FALLBACK_CATEGORY, deriveCategory } from "./categories";
 import { formatCoord } from "./coords";
 import { isoDate } from "./dates";
@@ -41,9 +41,9 @@ export default class BrewinAtlasPlugin extends Plugin {
   private graphCache: { atlas: LinkGraph; engine: EngineGraph } | null = null;
   private entityPaths: Map<string, string> | null = null;
   private worldNotes_: number | null = null;
-  private cableCache: Promise<CableRoute[]> | null = null;
-  /** Bumped whenever the cable routes must be read again; a map view compares it with what it drew. */
-  cableVersion = 0;
+  private routeCache = new Map<string, Promise<Route[]>>();
+  /** Bumped whenever the route files must be read again; a map view compares it with what it drew. */
+  routeVersion = 0;
   private refreshQueued = false;
   /** Folders whose edits can change a snapshot; recomputed when a setting changes them. */
   private scope: string[] = [];
@@ -90,10 +90,10 @@ export default class BrewinAtlasPlugin extends Plugin {
       this.awaitingResolve = true;
       this.queueRefresh();
     };
-    // The route file is rebuilt outside Obsidian; when it changes or first appears, the cables are read again.
+    // Route files are rebuilt outside Obsidian; when one changes or first appears, the routes are read again.
     const routeFileChanged = (file: { path: string }) => {
-      if (file.path !== normalizePath(this.settings.cableRoutesPath)) return;
-      this.dropCableRoutes();
+      if (!Object.values(this.settings.routeLayers).some((l) => normalizePath(l.path) === file.path)) return;
+      this.dropRoutes();
       this.refreshViews();
     };
     this.registerEvent(this.app.vault.on("modify", routeFileChanged));
@@ -215,24 +215,26 @@ export default class BrewinAtlasPlugin extends Plugin {
   }
 
   /**
-   * The submarine cable routes, read once from the route file and kept. A missing or unreadable file
-   * gives no cables rather than an error: the map is still a map without them.
+   * The routes in a route file (cables, gas pipelines), read once and kept. A missing or unreadable file gives no
+   * routes rather than an error: the map is still a map without them.
    */
-  cableRoutes(): Promise<CableRoute[]> {
-    if (!this.cableCache) {
-      const path = normalizePath(this.settings.cableRoutesPath);
-      this.cableCache = this.app.vault.adapter
+  routes(file: string): Promise<Route[]> {
+    const path = normalizePath(file);
+    let cached = this.routeCache.get(path);
+    if (!cached) {
+      cached = this.app.vault.adapter
         .read(path)
-        .then(parseCableRoutes)
-        .catch(() => [] as CableRoute[]);
+        .then(parseRoutes)
+        .catch(() => [] as Route[]);
+      this.routeCache.set(path, cached);
     }
-    return this.cableCache;
+    return cached;
   }
 
-  /** Forget the routes, so the next map refresh reads the file again. */
-  dropCableRoutes(): void {
-    this.cableCache = null;
-    this.cableVersion++;
+  /** Forget the routes, so the next map refresh reads the files again. */
+  dropRoutes(): void {
+    this.routeCache.clear();
+    this.routeVersion++;
   }
 
   /** How many notes the world folders hold — the home screen's "notes they relate to". */

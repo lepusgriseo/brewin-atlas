@@ -134,3 +134,22 @@ test("migration: the removed drag-to-move switch leaves saved settings, whatever
     assert.equal("dragToMove" in s, false);
   }
 });
+
+test("1.10 folds the cable and gas route keys into one list of route layers, keeping the user's choices", () => {
+  const m = migrateSettings({ ...V1, cablesEnabled: false, gasEnabled: true, gasRoutesPath: "Elsewhere/gas.geojson" } as never, null);
+  assert.equal(m.routeLayers.cables.enabled, false);
+  assert.equal(m.routeLayers.gas.path, "Elsewhere/gas.geojson");
+  // Kinds the saved file never knew get their defaults.
+  assert.equal(m.routeLayers.power.enabled, true);
+  assert.equal(m.routeLayers.sealanes.path, DEFAULT_SETTINGS.routeLayers.sealanes.path);
+  for (const k of ["cablesEnabled", "cableRoutesPath", "gasEnabled", "gasRoutesPath"]) assert.ok(!(k in m), k);
+});
+
+test("a saved route layer keeps its switch while new kinds are added beside it", () => {
+  const m = migrateSettings({ ...V1, routeLayers: { oil: { enabled: false, path: "x.geojson" } } } as never, null);
+  assert.deepEqual(m.routeLayers.oil, { enabled: false, path: "x.geojson" });
+  assert.equal(m.routeLayers.rail.enabled, true);
+  // The defaults themselves are never shared with a migrated copy.
+  m.routeLayers.rail.enabled = false;
+  assert.equal(DEFAULT_SETTINGS.routeLayers.rail.enabled, true);
+});

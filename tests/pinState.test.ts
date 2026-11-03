@@ -21,7 +21,7 @@ test("refused, withdrawn, lapsed and removed schemes are gone — even when the 
 
 test("a plant OSM marks disused, or a reactor shut down or mothballed, is gone", () => {
   // Four solar notes carried "Disused" and were drawn as working farms.
-  for (const s of ["Disused", "Mothballed", "Permanently shut down", "Shutdown"]) assert.equal(pinState(s), "gone", s);
+  for (const s of ["Disused", "Mothballed", "Permanently shut down", "Shutdown", "Idle", "Idled"]) assert.equal(pinState(s), "gone", s);
 });
 
 test("a battery's card shows its storage beside its power", () => {
@@ -41,4 +41,12 @@ test("a card lists the plain facts in a fixed order, with units", () => {
   ]);
   assert.deepEqual(cardDetails(undefined), []);
   assert.deepEqual(cardDetails({ MW: 2.35 }), [["Capacity", "2.4 MW"]]);
+});
+
+test("a chokepoint's card shows its traffic and the oil through it", () => {
+  assert.deepEqual(cardDetails({ "Ships a year": 32496, "Tankers a year": 19540, "Oil million bpd": 20.7 }), [
+    ["Ships a year", "32,496"],
+    ["Tankers a year", "19,540"],
+    ["Oil", "20.7 million barrels a day"],
+  ]);
 });

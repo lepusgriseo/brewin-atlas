@@ -58,7 +58,7 @@ export const DEFAULT_CATEGORIES: CategoryRule[] = [
   // Freeports already use (`Port/Freeport`) — which is also why existing Freeport notes stay in
   // Port rather than moving here: they already render/filter distinctly as-is.
   { id: "logistics", label: "Logistics", colour: "--brewin-atlas-cat-logistics", icon: "truck", tags: ["Logistics"], folders: ["Logistics"] },
-  { id: "oilfield", label: "Oil Field", colour: "--brewin-atlas-cat-oilfield", icon: "fuel", tags: ["OilField"], folders: ["Oil Field"] },
+  { id: "oilfield", label: "Oil and gas field", colour: "--brewin-atlas-cat-oilfield", icon: "fuel", tags: ["OilField"], folders: ["Oil Field", "Oil and Gas Field"] },
   { id: "bank", label: "Bank", colour: "--brewin-atlas-cat-bank", icon: "landmark", tags: ["CentralBank"], folders: ["Bank"] },
   // `Mine` owns every nested tag beneath it — `Mine/Copper`, `Mine/Lithium`, `Mine/Diamond` —
   // so a hundred resources cost one colour and still get a row each in the tag filter.
@@ -148,6 +148,27 @@ export const DEFAULT_CATEGORIES: CategoryRule[] = [
   { id: "battery", label: "Battery storage", colour: "--brewin-atlas-cat-battery", icon: "battery-charging", tags: ["BatteryStorage", "EnergyStorage"], folders: ["Battery Storage"] },
   // Electrolysers making hydrogen — almost all from the UK planning database. Orchid, hue 340°.
   { id: "hydrogen", label: "Hydrogen", colour: "--brewin-atlas-cat-hydrogen", icon: "flask-conical", tags: ["HydrogenPlant"], folders: ["Hydrogen"] },
+  // Gas infrastructure, from Global Energy Monitor's tracker. Pipelines themselves are routes (routeLayer.ts),
+  // not pins; their pins are where a route ends and where it comes ashore, merged where several meet
+  // (`GasPipelinePoint/Endpoint`, `GasPipelinePoint/Landfall`). Red-orange, hue 28°, ΔE 12.2 light / 12.0 dark.
+  // Fossil power stations from GEM's Global Integrated Power Tracker: one pin per site and fuel, every status from
+  // announced to retired (`CoalPlant`, `GasPlant/Gas|Oil|MultiFuel`, `/CHP`, `/Captive`). Coal brown (hue 64°, ΔE 10.3
+  // light / 14.3 dark), oil and gas plum (hue 332°, ΔE 11.4 / 10.0) — kept out of the renewables' greens.
+  { id: "coalplant", label: "Coal power station", colour: "--brewin-atlas-cat-coalplant", icon: "cloud-fog", tags: ["CoalPlant"], folders: ["Coal Plant"] },
+  { id: "gasplant", label: "Oil and gas power station", colour: "--brewin-atlas-cat-gasplant", icon: "flame-kindling", tags: ["GasPlant"], folders: ["Oil and Gas Plant"] },
+  // Methane plumes seen from aircraft and satellites (GEM & Carbon Mapper; CC BY-NC-SA): one observation each, tagged by
+  // what leaked (`MethanePlume/CoalMine`, `/Landfill`, `/OilAndGas`, `/Agriculture`). Rose, hue 8°, ΔE 11.0 / 13.0.
+  { id: "methaneplume", label: "Methane plume", colour: "--brewin-atlas-cat-methaneplume", icon: "cloudy", tags: ["MethanePlume"], folders: ["Methane Plume"] },
+  { id: "pipelinepoint", label: "Pipeline point", colour: "--brewin-atlas-cat-pipelinepoint", icon: "waypoints", tags: ["GasPipelinePoint", "OilPipelinePoint"], folders: ["Gas Pipeline Point", "Oil Pipeline Point"] },
+  // LNG import and export terminals, floating ones included (`LNGTerminal/Import`, `/Export`, `/Floating`).
+  // Cold blue, hue 260°, ΔE 12.2 light / 10.9 dark; the ship carries identity.
+  { id: "lng", label: "LNG terminal", colour: "--brewin-atlas-cat-lng", icon: "ship", tags: ["LNGTerminal"], folders: ["LNG Terminal"] },
+  // Subsea power cables' landfalls and land ends (`PowerCablePoint/Landfall`, `/Terminus`), from OpenStreetMap. Violet,
+  // hue 308°, ΔE 11.6 light / 11.8 dark — near the magenta of the cable lines without being mistaken for them.
+  { id: "powercablepoint", label: "Power cable point", colour: "--brewin-atlas-cat-powercablepoint", icon: "plug-zap", tags: ["PowerCablePoint"], folders: ["Power Cable Point"] },
+  // Shipping chokepoints: the straits and canals world trade squeezes through (IMF PortWatch's 28). Sea green,
+  // hue 188°, ΔE 12.7 light / 9.3 dark; the ship's wheel carries identity.
+  { id: "chokepoint", label: "Shipping chokepoint", colour: "--brewin-atlas-cat-chokepoint", icon: "ship-wheel", tags: ["Chokepoint"], folders: ["Chokepoint"] },
   { id: "network", label: "Network industry", colour: "--brewin-atlas-cat-network", icon: "router", tags: ["NetworkIndustry"], folders: ["Network Industry"] },
   { id: "country", label: "Country", colour: "--text-muted", icon: "flag", tags: ["Countries"], folders: [] },
   { id: "shop", label: "Shop", colour: "--brewin-atlas-cat-shop", icon: "shopping-bag", tags: ["Shop"], folders: ["Shops"] },

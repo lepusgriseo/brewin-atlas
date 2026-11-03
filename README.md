@@ -31,6 +31,14 @@ dashed if planned. Hover a line for its name; tap it for a card built from the c
 year, length, owners) while the places it lands light up; tap a landing pin and the cables that come
 ashore there light up. *Submarine cable routes* in the filter panel hides them.
 
+**Other routes.** Gas and oil pipelines, subsea power cables, resource railways and shipping lanes are drawn
+the same way, each from its own route file and with its own switch: pipelines orange (gas) or green (oil) on
+land and blue or teal where a part is flagged as under the sea; power cables magenta, heavier for HVDC; railways
+brown; shipping lanes faint grey-blue in the background, never tapped. Unbuilt routes are dashed and cancelled or
+idle ones faded. A route's card shows what its note records (status, length, how much lies offshore, capacity,
+operator, owners) and lights the pins on it; a pin lights the routes its `Cables:`, `Pipelines:`, `Power cables:`
+or `Railways:` field names. A kind's switch appears in the filter panel once its file has given routes.
+
 **Relations.** A focus note's neighbourhood as rings, out to as many hops as you ask for, with edges
 coloured by the field that made them: `up:`, body links, and every frontmatter link field. Hub notes
 are penalised on a graded curve so a route through "Countries" does not count as a relationship.
@@ -66,6 +74,10 @@ count: raw counts answer "Crude oil ↔ Natural gas, 98 shared", which is true a
   `status` and `colour`. A cable landing's `Cables:` links decide which lines a tapped landing
   lights. The plugin ships no route data; the vault this was built for makes the file from
   TeleGeography's Submarine Cable Map, whose routes are drawn approximations under CC BY-NC-SA 3.0.
+- **Other route files**: the same format, one per kind, each path in settings; `properties.offshore` lists
+  the indexes of the parts that lie under the sea, `properties.type` carries a kind's sub-type (a lane's rank,
+  a cable's HVDC or AC). The vault this was built for makes them from Global Energy Monitor's trackers
+  (CC BY 4.0), OpenStreetMap (ODbL) and Benden's Global Shipping Lanes (CC BY 4.0).
 
 ## Views, commands, settings
 

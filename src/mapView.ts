@@ -14,8 +14,9 @@ import { HomeView } from "./homeView";
 import { computeHomeStats } from "./homeStats";
 import { HubLayer } from "./hubLayer";
 import { buildHubs, connectionsToDraw, spokeCount } from "./hubs";
-import { CableLayer } from "./cableLayer";
-import { CableRoute, cablesLandingAt } from "./cables";
+import { ROUTE_KINDS, RouteKind, RouteLayer } from "./routeLayer";
+import { ROUTE_FIELDS, Route, routesNamedBy } from "./routes";
+import { ROUTE_LAYERS } from "./settings";
 import type BrewinAtlasPlugin from "./main";
 import { whenShown } from "./visibility";
 import { NotePickerModal } from "./notePickerModal";
@@ -25,6 +26,18 @@ import { AtlasTileLayer } from "./tileLayer";
 import { Coord, FilterState, LinkGraph, Pin } from "./types";
 
 type ViewMode = "home" | "map";
+
+/** One kind of route drawn on the map, and what it takes to keep it current. */
+interface RouteSet {
+  id: string;
+  label: string;
+  layer: RouteLayer;
+  enabled: () => boolean;
+  path: () => string;
+  routes: Route[];
+  /** The plugin's `routeVersion` the drawn routes came from; a mismatch means read them again. */
+  drawn: number;
+}
 
 export const ATLAS_VIEW_TYPE = "brewin-atlas-map";
 
@@ -56,12 +69,10 @@ export class AtlasMapView extends ItemView {
   private skeleton: SkeletonLayer | null = null;
   private pinLayer: PinLayer | null = null;
   private hubLayer: HubLayer | null = null;
-  private cableLayer: CableLayer | null = null;
-  private cables: CableRoute[] = [];
-  /** The plugin's `cableVersion` the drawn routes came from; a mismatch means read them again. */
-  private cablesDrawn = -1;
-  /** A cable whose card is open: it stays lit, and so do the places it lands. */
-  private selectedCable: CableRoute | null = null;
+  /** The routes drawn under the pins — cables and gas pipelines — one layer each. */
+  private routeSets: RouteSet[] = [];
+  /** A route whose card is open: it stays lit, and so do the places on it. */
+  private selectedRoute: { set: RouteSet; route: Route } | null = null;
   private panel: FilterPanel | null = null;
   private resizeObserver: ResizeObserver | null = null;
   private statusEl: HTMLElement | null = null;
@@ -183,10 +194,16 @@ export class AtlasMapView extends ItemView {
         this.refresh();
       },
       onPickFocus: () => this.pickFocus(),
-      onCablesToggle: (on) => {
-        this.plugin.settings.cablesEnabled = on;
+      routeLayers: () =>
+        this.routeSets
+          .filter((set) => set.routes.length > 0)
+          .map((set) => ({ id: set.id, label: set.label, on: set.enabled() })),
+      onRouteToggle: (id, on) => {
+        const own = this.plugin.settings.routeLayers[id];
+        if (!own) return;
+        own.enabled = on;
         void this.plugin.saveSettings();
-        void this.syncCables();
+        void this.syncRoutes();
       },
     });
 
@@ -216,22 +233,36 @@ export class AtlasMapView extends ItemView {
     }
     if (s.tilesEnabled) this.addTiles();
 
-    // Cable routes sit in their own pane under the spokes and the pins (see cableLayer.ts).
-    this.cableLayer = new CableLayer(this.map, this.app, {
-      onOpen: (path, newLeaf) => void this.openNote(path, newLeaf),
-      onRelations: (path) => void this.plugin.showRelationsFor(path),
-      onSelect: (route) => {
-        this.selectedCable = route;
-        // Closing a cable's card hands the pins' highlighting back to the connections and filters.
-        if (!route) this.drawConnections();
-        this.lightCables();
-      },
-      passThrough: (latlng) => {
-        if (!this.placing) return false;
-        this.movePlacingMarker(latlng);
-        return true;
-      },
-    });
+    // Routes sit in their own panes under the spokes and the pins (see routeLayer.ts).
+    const routeSet = (kind: RouteKind, label: string): RouteSet => {
+      const own = () => this.plugin.settings.routeLayers[kind.id];
+      const set: RouteSet = {
+        id: kind.id,
+        label,
+        enabled: () => own()?.enabled ?? false,
+        path: () => own()?.path ?? "",
+        routes: [],
+        drawn: -1,
+        layer: new RouteLayer(this.map!, this.app, kind, {
+          onOpen: (p, newLeaf) => void this.openNote(p, newLeaf),
+          onRelations: (p) => void this.plugin.showRelationsFor(p),
+          onSelect: (route) => {
+            this.selectedRoute = route ? { set, route } : null;
+            // Closing a route's card hands the pins' highlighting back to the connections and filters.
+            if (!route) this.drawConnections();
+            this.lightRoutes();
+          },
+          passThrough: (latlng) => {
+            if (!this.placing) return false;
+            this.movePlacingMarker(latlng);
+            return true;
+          },
+        }),
+      };
+      return set;
+    };
+    // Drawing order is ROUTE_LAYERS' order: sea lanes lowest, submarine cables on top.
+    this.routeSets = ROUTE_LAYERS.filter((l) => ROUTE_KINDS[l.id]).map((l) => routeSet(ROUTE_KINDS[l.id], l.label));
 
     // Hubs before pins, so a spoke never draws over the pin it points at.
     this.hubLayer = new HubLayer(this.map, {
@@ -267,7 +298,13 @@ export class AtlasMapView extends ItemView {
 
     // The skeleton is drawn to a canvas, which keeps pixels rather than CSS variables — a theme
     // switch would otherwise leave a light-coloured world under a dark UI.
-    this.registerEvent(this.app.workspace.on("css-change", () => this.skeleton?.refreshTheme()));
+    this.registerEvent(
+      this.app.workspace.on("css-change", () => {
+        this.skeleton?.refreshTheme();
+        // Some kinds of route take a different colour on the dark map.
+        for (const set of this.routeSets) set.layer.retheme();
+      })
+    );
 
     // Only when the user has asked the map to follow along; otherwise every click on a note
     // would redraw a map they were reading.
@@ -300,9 +337,8 @@ export class AtlasMapView extends ItemView {
     this.tiles = null;
     this.pinLayer = null;
     this.hubLayer = null;
-    this.cableLayer = null;
-    this.selectedCable = null;
-    this.cablesDrawn = -1;
+    this.routeSets = [];
+    this.selectedRoute = null;
     this.panel = null;
     this.panelEl = null;
     this.backdropEl = null;
@@ -457,8 +493,8 @@ export class AtlasMapView extends ItemView {
 
     this.pinLayer.render(visible, this.selected);
     this.drawConnections();
-    void this.syncCables();
-    this.lightCables();
+    void this.syncRoutes();
+    this.lightRoutes();
 
     const facets = buildFacetsFor(
       snapshot.pins,
@@ -477,42 +513,48 @@ export class AtlasMapView extends ItemView {
     if (this.selected === path) return;
     this.selected = path;
     this.drawConnections();
-    this.lightCables();
+    this.lightRoutes();
   }
 
-  /** Read the cable routes again if they changed since they were drawn, and show or hide them. */
-  private async syncCables(): Promise<void> {
-    const layer = this.cableLayer;
-    if (!layer) return;
-    layer.setVisible(this.plugin.settings.cablesEnabled);
-    const version = this.plugin.cableVersion;
-    if (version === this.cablesDrawn) return;
-    this.cablesDrawn = version;
-    const routes = await this.plugin.cableRoutes();
-    // Another refresh may have started a newer read while this one waited.
-    if (version !== this.plugin.cableVersion || this.cableLayer !== layer) return;
-    this.cables = routes;
-    layer.setRoutes(routes);
-    this.lightCables();
+  /** Read each route file again if it changed since it was drawn, and show or hide each layer. */
+  private async syncRoutes(): Promise<void> {
+    const version = this.plugin.routeVersion;
+    let read = false;
+    await Promise.all(
+      this.routeSets.map(async (set) => {
+        set.layer.setVisible(set.enabled());
+        if (set.drawn === version) return;
+        set.drawn = version;
+        const routes = await this.plugin.routes(set.path());
+        // Another refresh may have started a newer read while this one waited, or the view closed.
+        if (version !== this.plugin.routeVersion || !this.routeSets.includes(set)) return;
+        set.routes = routes;
+        set.layer.setRoutes(routes);
+        read = true;
+      })
+    );
+    // A kind's switch appears once its file has given routes.
+    if (read) this.panel?.refreshLayers();
+    this.lightRoutes();
   }
 
   /**
-   * A tapped cable lights itself and the places it lands; a tapped landing lights the cables that
-   * come ashore there. With neither, every cable is drawn alike.
+   * A tapped route lights itself and the places on it; a tapped place — a cable landing, a pipeline's end or
+   * landfall, an LNG terminal — lights the routes its note names. With neither, every route is drawn alike.
    */
-  private lightCables(): void {
-    if (!this.cableLayer) return;
-    const cable = this.selectedCable;
-    if (cable) {
-      this.cableLayer.setLit(new Set([cable.id]));
-      const landings = cable.note
-        ? new Set(this.visible.filter((p) => p.fields.get("Cables")?.some((v) => v.path === cable.note)).map((p) => p.path))
+  private lightRoutes(): void {
+    const chosen = this.selectedRoute;
+    if (chosen) {
+      for (const set of this.routeSets) set.layer.setLit(set === chosen.set ? new Set([chosen.route.id]) : null);
+      const note = chosen.route.note;
+      const places = note
+        ? new Set(this.visible.filter((p) => ROUTE_FIELDS.some((f) => p.fields.get(f)?.some((v) => v.path === note))).map((p) => p.path))
         : null;
-      this.pinLayer?.setHighlight(landings && landings.size > 0 ? landings : null);
+      this.pinLayer?.setHighlight(places && places.size > 0 ? places : null);
       return;
     }
     const pin = this.selected ? this.visible.find((p) => p.path === this.selected) : undefined;
-    this.cableLayer.setLit(cablesLandingAt(pin, this.cables));
+    for (const set of this.routeSets) set.layer.setLit(routesNamedBy(pin, set.routes));
   }
 
   /**

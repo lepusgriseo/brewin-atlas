@@ -9,6 +9,7 @@ import * as L from "leaflet";
 
 import { categoryColour, categoryIcon, categoryLabel } from "./categories";
 import { clusterBy, coversView, inView, padView, View } from "./cluster";
+import { ROUTE_FIELDS } from "./routes";
 import { BrewinAtlasSettings } from "./settings";
 import { Coord, Pin } from "./types";
 
@@ -25,6 +26,9 @@ function pinSvg(glyph: string): string {
 ${glyph}
 </svg>`;
 }
+
+/** Link fields naming the routes a pin belongs to, listed on its card whether or not they are facets. */
+const ROUTE_ROWS_MAX = 6;
 
 /** Icon markup per Lucide name, built once: a map of 50,000 pins asks for the same twenty-odd. */
 const glyphs = new Map<string, string>();
@@ -296,13 +300,17 @@ export class PinLayer {
       row.createSpan({ cls: "brewin-atlas-popup-key", text: key });
       row.createSpan({ cls: "brewin-atlas-popup-values", text: value });
     }
-    for (const field of this.settings.facetFields) {
+    // The routes a place belongs to — a landing's cables, a pipeline point's or terminal's pipelines — are not
+    // facets, but they are what the place is for.
+    for (const field of [...this.settings.facetFields, ...ROUTE_FIELDS.filter((f) => !this.settings.facetFields.includes(f))]) {
       const values = pin.fields.get(field);
       if (!values?.length) continue;
       const row = rows.createDiv({ cls: "brewin-atlas-popup-row" });
       row.createSpan({ cls: "brewin-atlas-popup-key", text: field });
       const vals = row.createSpan({ cls: "brewin-atlas-popup-values" });
-      values.forEach((v, i) => {
+      // A hub can carry dozens of pipelines or cables; the map lights every one, so the card names a few.
+      const shown = ROUTE_FIELDS.includes(field) && values.length > ROUTE_ROWS_MAX ? values.slice(0, ROUTE_ROWS_MAX - 1) : values;
+      shown.forEach((v, i) => {
         if (i > 0) vals.createSpan({ text: ", " });
         // Most of these targets do not exist — 148 of the 149 Country links dangle — so an
         // unresolved value is shown as plain text rather than a link that would go nowhere.
@@ -316,6 +324,9 @@ export class PinLayer {
           vals.createSpan({ cls: "brewin-atlas-popup-dangling", text: v.label });
         }
       });
+      if (shown.length < values.length) {
+        vals.createSpan({ cls: "brewin-atlas-popup-dangling", text: ` +${values.length - shown.length} more, lit on the map` });
+      }
     }
 
     if (pin.tags.length) {

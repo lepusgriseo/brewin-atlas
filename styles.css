@@ -2511,6 +2511,13 @@ body {
   --brewin-atlas-cat-nuclear: #c9aa6e;
   --brewin-atlas-cat-battery: #cb7df6;
   --brewin-atlas-cat-hydrogen: #c357a0;
+  --brewin-atlas-cat-pipelinepoint: #f5233f;
+  --brewin-atlas-cat-lng: #649bca;
+  --brewin-atlas-cat-powercablepoint: #9c67fc;
+  --brewin-atlas-cat-chokepoint: #41b7ad;
+  --brewin-atlas-cat-coalplant: #9a6e4a;
+  --brewin-atlas-cat-gasplant: #714369;
+  --brewin-atlas-cat-methaneplume: #b97280;
   --brewin-atlas-cat-shop: #b8207a;
   --brewin-atlas-cat-personal: #f28fb1;
 }
@@ -2539,6 +2546,13 @@ body.theme-dark {
   --brewin-atlas-cat-nuclear: #f2b807;
   --brewin-atlas-cat-battery: #a30ef3;
   --brewin-atlas-cat-hydrogen: #c967a8;
+  --brewin-atlas-cat-pipelinepoint: #ee6462;
+  --brewin-atlas-cat-lng: #2188c5;
+  --brewin-atlas-cat-powercablepoint: #7c4bdc;
+  --brewin-atlas-cat-chokepoint: #1fd7cb;
+  --brewin-atlas-cat-coalplant: #fea454;
+  --brewin-atlas-cat-gasplant: #fda3ed;
+  --brewin-atlas-cat-methaneplume: #f81d72;
   --brewin-atlas-cat-shop: #b2397c;
   --brewin-atlas-cat-personal: #cb7196;
 }
