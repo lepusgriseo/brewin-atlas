@@ -490,7 +490,7 @@ export default class BrewinAtlasPlugin extends Plugin {
     }
     const value = formatCoord({ lat, lon });
     try {
-      await this.app.fileManager.processFrontMatter(file, (fm) => {
+      await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
         fm[this.settings.locationField] = value;
       });
       new Notice(`${verb} ${file.basename} at ${value}`);
