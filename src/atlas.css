@@ -2228,3 +2228,10 @@ body.is-phone.is-floating-nav {
 body.is-phone .workspace-leaf-content .view-content.brewin-atlas { padding-bottom: var(--brewin-atlas-navbar-room); }
 body.is-phone .brewin-links { padding-bottom: calc(var(--brewin-atlas-navbar-room) + 32px); }
 body.is-phone .brewin-atlas-intel { padding-bottom: calc(var(--brewin-atlas-navbar-room) + 48px); }
+
+/* Panes drawn over the map that must let taps through to the tiles and pins below. */
+.leaflet-pane.brewin-atlas-passthrough { pointer-events: none; }
+/* Routes sit under Leaflet's overlay pane (400) and above the tiles. */
+.leaflet-pane.brewin-atlas-route-pane { z-index: 390; }
+/* Multi-line settings that want the whole row. */
+.setting-item textarea.brewin-atlas-full-width { width: 100%; }
