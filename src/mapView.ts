@@ -7,7 +7,7 @@ import * as L from "leaflet";
 import { categoryLabel } from "./categories";
 import { formatCoord } from "./coords";
 import { buildFacetsFor, emptyFilterState, toggleSelection } from "./facets";
-import { applyFilters } from "./filter";
+import { applyFilters, isFiltering } from "./filter";
 import { focusCandidates } from "./graph";
 import { FilterPanel } from "./filterPanel";
 import { HomeView } from "./homeView";
@@ -23,7 +23,7 @@ import { NotePickerModal } from "./notePickerModal";
 import { PinLayer } from "./pinLayer";
 import { SkeletonLayer } from "./skeleton";
 import { AtlasTileLayer } from "./tileLayer";
-import { Coord, FilterState, LinkGraph, Pin } from "./types";
+import { Coord, Facet, FilterState, LinkGraph, Pin } from "./types";
 
 type ViewMode = "home" | "map";
 
@@ -77,6 +77,8 @@ export class AtlasMapView extends ItemView {
   private resizeObserver: ResizeObserver | null = null;
   private statusEl: HTMLElement | null = null;
   private state: FilterState;
+  /** The last facet counts, and what they were counted from. */
+  private facetCache: { pins: Pin[]; key: string; fields: string[]; facets: Facet[] } | null = null;
   private hubSpokes = 0;
   /** Pins the filters currently let through, and the hop filter's own highlight. */
   private visible: Pin[] = [];
@@ -198,6 +200,10 @@ export class AtlasMapView extends ItemView {
         this.routeSets
           .filter((set) => set.routes.length > 0)
           .map((set) => ({ id: set.id, label: set.label, on: set.enabled() })),
+      onShowAll: (on) => {
+        this.state = { ...this.state, showAll: on };
+        this.refresh();
+      },
       onRouteToggle: (id, on) => {
         const own = this.plugin.settings.routeLayers[id];
         if (!own) return;
@@ -228,7 +234,7 @@ export class AtlasMapView extends ItemView {
     // Order matters: the skeleton is the bottom layer, tiles cover it when they arrive, pins
     // sit on top of whichever of the two the user ends up looking at.
     if (s.skeletonEnabled) {
-      this.skeleton = new SkeletonLayer(this.app, this.plugin.manifest.dir ?? "");
+      this.skeleton = new SkeletonLayer();
       void this.skeleton.addTo(this.map);
     }
     if (s.tilesEnabled) this.addTiles();
@@ -485,6 +491,7 @@ export class AtlasMapView extends ItemView {
       state: this.state,
       activePath: this.app.workspace.getActiveFile()?.path ?? null,
       hubCutoff: s.hubCutoff,
+      requireChoice: s.startEmpty,
     });
     this.visible = visible;
     this.filterHighlight = highlighted;
@@ -496,12 +503,18 @@ export class AtlasMapView extends ItemView {
     void this.syncRoutes();
     this.lightRoutes();
 
-    const facets = buildFacetsFor(
-      snapshot.pins,
-      s.facetFields,
-      (id) => categoryLabel(id, s.categories),
-      this.state.selections
-    );
+    // Counting every facet value over a quarter-million pins takes about 0.3 s; a refresh that changes neither
+    // the pins nor the selections (a route switch, Show all pins, a pin's card) reuses the last count.
+    const facetKey = JSON.stringify([...this.state.selections].map(([f, v]) => [f, [...v].sort()]).sort());
+    if (this.facetCache?.pins !== snapshot.pins || this.facetCache.key !== facetKey || this.facetCache.fields !== s.facetFields) {
+      this.facetCache = {
+        pins: snapshot.pins,
+        key: facetKey,
+        fields: s.facetFields,
+        facets: buildFacetsFor(snapshot.pins, s.facetFields, (id) => categoryLabel(id, s.categories), this.state.selections),
+      };
+    }
+    const facets = this.facetCache.facets;
     this.panel?.setShown(visible.length);
     this.panel?.render(facets, this.state, this.focusTitle(), visible.length);
 
@@ -592,8 +605,10 @@ export class AtlasMapView extends ItemView {
   private setStatus(shown: number, total: number, rejected: number): void {
     if (!this.statusEl) return;
     this.statusEl.empty();
-    const text =
-      shown === total
+    const waiting = this.plugin.settings.startEmpty && shown === 0 && !this.state.showAll && !isFiltering(this.state);
+    const text = waiting
+      ? `${total.toLocaleString("en-GB")} places — choose what to show in Filters`
+      : shown === total
         ? `${shown} ${shown === 1 ? "place" : "places"}`
         : `${shown} of ${total} places`;
     this.statusEl.createSpan({ text });

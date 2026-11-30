@@ -78,7 +78,7 @@ export async function captureUrl(
       method: "GET",
       // Named, for the same reason the Atlas names itself to OpenStreetMap: a request that will
       // not say what it is has no business complaining when it is blocked.
-      headers: { "User-Agent": "BrewinIntel/1.0 (Obsidian plugin; personal vault use)" },
+      headers: { "User-Agent": "BrewinAtlas (Obsidian plugin; +https://github.com/lepusgriseo/brewin-atlas)" },
       throw: false,
     });
     if (res.status !== 200) {

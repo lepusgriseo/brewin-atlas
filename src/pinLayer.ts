@@ -9,6 +9,7 @@ import * as L from "leaflet";
 
 import { categoryColour, categoryIcon, categoryLabel } from "./categories";
 import { clusterBy, coversView, inView, padView, View } from "./cluster";
+import { cardDetails } from "./pinState";
 import { ROUTE_FIELDS } from "./routes";
 import { BrewinAtlasSettings } from "./settings";
 import { Coord, Pin } from "./types";
@@ -295,7 +296,7 @@ export class PinLayer {
     // a popup listing all of them stops being readable.
     const rows = el.createDiv({ cls: "brewin-atlas-popup-fields" });
     // Plain facts first (status, capacity…): a link field cannot carry a number or a stage.
-    for (const [key, value] of pin.details ?? []) {
+    for (const [key, value] of pin.details ?? cardDetails(pin.frontmatter)) {
       const row = rows.createDiv({ cls: "brewin-atlas-popup-row" });
       row.createSpan({ cls: "brewin-atlas-popup-key", text: key });
       row.createSpan({ cls: "brewin-atlas-popup-values", text: value });

@@ -130,6 +130,11 @@ export interface BrewinAtlasSettings {
   // ── Edges ──────────────────────────────────────────────────────────────────
   edgesEnabled: boolean;
   /**
+   * Open the map with no pins: they are drawn once a kind, a country or a focus is chosen (or "Show all pins").
+   * On a vault of a quarter of a million pins this saves grouping and drawing them all on every open.
+   */
+  startEmpty: boolean;
+  /**
    * Fields that draw hub-and-spoke edges. Deliberately excludes `Country`: at 149 notes it
    * would cover the map in spokes while telling the user what the pin's position already does.
    */
@@ -254,14 +259,7 @@ export const WORLD_PATH_DEFAULTS: PathOptions = {
   hubPenaltyEnabled: CONNECTIONS_DEFAULTS.hubPenaltyEnabled,
   hubSoftDegree: CONNECTIONS_DEFAULTS.hubSoftDegree,
   hubExponent: CONNECTIONS_DEFAULTS.hubExponent,
-  excludedHubNotes: [
-    "05_Resources",
-    "Business and Finance",
-    "Companies",
-    "Countries",
-    "Dictionary",
-    "Languages and Linguistics",
-  ],
+  excludedHubNotes: [],
   costUp: CONNECTIONS_DEFAULTS.costUp,
   costLink: CONNECTIONS_DEFAULTS.costLink,
   costFrontmatter: CONNECTIONS_DEFAULTS.costFrontmatter,
@@ -278,7 +276,7 @@ export const WORLD_PATH_DEFAULTS: PathOptions = {
  */
 export const ANALYTICS_DEFAULTS: AnalyticsOptions = {
   ignoreHierarchy: true,
-  isolationIgnoreFolders: ["05_Resources/Arts/Languages and Linguistics/Dictionary"],
+  isolationIgnoreFolders: [],
   rows: 12,
   thinBytes: 400,
   staleDays: 365,
@@ -292,30 +290,31 @@ export interface RouteLayerSetting {
   path: string;
 }
 
-const COMMODITIES = "05_Resources/Sciences/Geology/Commodities";
+/** Route files are not shipped with the plugin: each kind is off until you point it at a GeoJSON file. */
+const ROUTES = "Atlas/Routes";
 
 /**
  * The kinds of route, in drawing order (the first lies lowest), with their switch labels and default files. How each
  * is drawn and what its card says live in routeLayer.ts, keyed by the same ids.
  */
 export const ROUTE_LAYERS: { id: string; label: string; path: string }[] = [
-  { id: "sealanes", label: "Shipping lanes", path: "05_Resources/Geography/Shipping/Shipping lanes.geojson" },
-  { id: "rail", label: "Resource railways", path: `${COMMODITIES}/Resource Railways/Railway routes.geojson` },
-  { id: "power", label: "Subsea power cables", path: `${COMMODITIES}/Power Cables/Power cable routes.geojson` },
-  { id: "oil", label: "Oil pipelines", path: `${COMMODITIES}/Oil Pipelines/Oil pipeline routes.geojson` },
-  { id: "gas", label: "Gas pipelines", path: `${COMMODITIES}/Gas Pipelines/Gas pipeline routes.geojson` },
-  { id: "cables", label: "Submarine cable routes", path: "05_Resources/Computer Science/Networking/Internet/Submarine Cables/Cable routes.geojson" },
+  { id: "sealanes", label: "Shipping lanes", path: `${ROUTES}/Shipping lanes.geojson` },
+  { id: "rail", label: "Resource railways", path: `${ROUTES}/Railway routes.geojson` },
+  { id: "power", label: "Subsea power cables", path: `${ROUTES}/Power cable routes.geojson` },
+  { id: "oil", label: "Oil pipelines", path: `${ROUTES}/Oil pipeline routes.geojson` },
+  { id: "gas", label: "Gas pipelines", path: `${ROUTES}/Gas pipeline routes.geojson` },
+  { id: "cables", label: "Submarine cable routes", path: `${ROUTES}/Cable routes.geojson` },
 ];
 
 export function routeLayerDefaults(): Record<string, RouteLayerSetting> {
-  return Object.fromEntries(ROUTE_LAYERS.map((l) => [l.id, { enabled: true, path: l.path }]));
+  return Object.fromEntries(ROUTE_LAYERS.map((l) => [l.id, { enabled: false, path: l.path }]));
 }
 
 export const DEFAULT_SETTINGS: BrewinAtlasSettings = {
-  atlasFolder: "05_Resources/Atlas",
+  atlasFolder: "Atlas",
   locationField: "location",
-  entityFolders: ["05_Resources/Business and Finance/Companies and Organisations/Entities"],
-  pinFolders: ["05_Resources/Geography/Countries"],
+  entityFolders: [],
+  pinFolders: [],
 
   categories: DEFAULT_CATEGORIES,
 
@@ -329,19 +328,20 @@ export const DEFAULT_SETTINGS: BrewinAtlasSettings = {
   useTagEdges: false,
 
   edgesEnabled: false,
+  startEmpty: false,
   edgeFields: ["Operators", "Partners", "Owner"],
   edgeMaxGroup: 25,
 
   tilesEnabled: true,
   tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
   tileAttribution: "© OpenStreetMap contributors",
-  tileUserAgent: "BrewinAtlas/1.0 (Obsidian plugin; personal vault use)",
+  tileUserAgent: "BrewinAtlas (Obsidian plugin; +https://github.com/lepusgriseo/brewin-atlas)",
   skeletonEnabled: true,
   routeLayers: routeLayerDefaults(),
   clusterEnabled: true,
   clusterRadius: 44,
 
-  templateFolder: "_Template",
+  templateFolder: "Templates",
 
   legacyPluginsKept: false,
 
@@ -354,13 +354,8 @@ export const DEFAULT_SETTINGS: BrewinAtlasSettings = {
   relationsShowGroups: true,
   relationsSavedViews: [],
 
-  feedFolder: "07_Feed",
-  entitySources: [
-    { folder: "05_Resources/Geography/Countries", kind: "country" },
-    { folder: "05_Resources/Sciences/Geology/Commodities", kind: "commodity" },
-    { folder: "05_Resources/Atlas", kind: "place" },
-    { folder: "05_Resources/Business and Finance/Companies and Organisations", kind: "organisation" },
-  ],
+  feedFolder: "Feed",
+  entitySources: [{ folder: "Atlas", kind: "place" }],
   watchTag: "Watch",
   entityField: "Entities",
   sourceTagPrefix: "Source",
@@ -388,9 +383,10 @@ export const DEFAULT_SETTINGS: BrewinAtlasSettings = {
   briefingDays: 14,
   feedRows: 12,
 
+  // Your own article-digest script, run on the desktop app. Not shipped with the plugin, so off by default.
   script: {
-    enabled: true,
-    folder: "00_Systems/Scripts/article_digest",
+    enabled: false,
+    folder: "Scripts/article_digest",
     entry: "article_digest.py",
     // Blank means "find the virtualenv", which is right on every platform.
     python: "",
@@ -399,7 +395,7 @@ export const DEFAULT_SETTINGS: BrewinAtlasSettings = {
     extraArgs: [],
   },
 
-  worldFolders: ["05_Resources", "07_Feed"],
+  worldFolders: ["Atlas", "Feed"],
   worldDanglingHubThreshold: 60,
   worldPath: { ...WORLD_PATH_DEFAULTS, excludedHubNotes: [...WORLD_PATH_DEFAULTS.excludedHubNotes] },
   analytics: { ...ANALYTICS_DEFAULTS, isolationIgnoreFolders: [...ANALYTICS_DEFAULTS.isolationIgnoreFolders] },

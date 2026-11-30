@@ -16,6 +16,7 @@ import {
   runDigest,
   unavailableReason,
   vaultPath,
+  desktopNode,
 } from "./runner";
 
 export interface RunModalCallbacks {
@@ -84,7 +85,7 @@ export class RunDigestModal extends Modal {
       )
       .addTextArea((t) => {
         t.inputEl.rows = 5;
-        t.inputEl.style.width = "100%";
+        t.inputEl.addClass("brewin-atlas-full-width");
         t.setValue(this.topics).onChange((v) => (this.topics = v));
       });
 
@@ -141,7 +142,12 @@ export class RunDigestModal extends Modal {
       this.append("This vault is not stored on a normal filesystem.", "err");
       return;
     }
-    const outputDir = (require("path") as typeof import("path")).join(base, this.settings.feedFolder);
+    const node = desktopNode();
+    if (!node) {
+      this.append("Running a script needs the desktop app.", "err");
+      return;
+    }
+    const outputDir = node.path.join(base, this.settings.feedFolder);
 
     this.setRunning(true);
     this.running = runDigest(

@@ -3,26 +3,26 @@ import { test } from "node:test";
 import { buildGraph, tagId } from "../../src/connections/graph";
 import { disambiguateTitles, formatPath, pathSummary, pathTokens, reasonText } from "../../src/connections/format";
 import { shortestPath } from "../../src/connections/paths";
-import { CONNECTIONS_DEFAULTS } from "../../src/connections/settings";
+import { VAULT_CONNECTIONS } from "../vaultSettings";
 import { BGP, LANS, NETWORKING, networkingInput, withoutMocShortcut } from "./fixtures/networking";
 
-const graph = buildGraph(networkingInput, CONNECTIONS_DEFAULTS);
+const graph = buildGraph(networkingInput, VAULT_CONNECTIONS);
 
 test("the motivating example renders exactly as promised", () => {
-  const path = shortestPath(graph, LANS, BGP, CONNECTIONS_DEFAULTS);
+  const path = shortestPath(graph, LANS, BGP, VAULT_CONNECTIONS);
   assert.ok(path);
   assert.equal(formatPath(graph, path), "Local Area Networks (LANs) ↑ Networking → Border Gateway Protocol (BGP)");
   assert.equal(pathSummary(path), "2 hops · cost 2");
 });
 
 test("walking a hierarchy edge the other way renders as a descent", () => {
-  const path = shortestPath(graph, BGP, LANS, CONNECTIONS_DEFAULTS);
+  const path = shortestPath(graph, BGP, LANS, VAULT_CONNECTIONS);
   assert.ok(path);
   assert.equal(formatPath(graph, path), "Border Gateway Protocol (BGP) ← Networking ↓ Local Area Networks (LANs)");
 });
 
 test("a bridge collapses to one connector — a missing note is not a stop on the route", () => {
-  const opts = { ...CONNECTIONS_DEFAULTS, excludedHubNotes: [], maxHops: 2 };
+  const opts = { ...VAULT_CONNECTIONS, excludedHubNotes: [], maxHops: 2 };
   const g = buildGraph(withoutMocShortcut(), opts);
   const path = shortestPath(g, LANS, BGP, opts);
   assert.ok(path);
@@ -36,7 +36,7 @@ test("a bridge collapses to one connector — a missing note is not a stop on th
 });
 
 test("a tag bridge names the tag", () => {
-  const opts = { ...CONNECTIONS_DEFAULTS, excludedHubNotes: [], useDanglingEdges: false, maxHops: 2 };
+  const opts = { ...VAULT_CONNECTIONS, excludedHubNotes: [], useDanglingEdges: false, maxHops: 2 };
   const g = buildGraph(withoutMocShortcut(), opts);
   const path = shortestPath(g, LANS, BGP, opts);
   assert.ok(path);
@@ -47,14 +47,14 @@ test("a tag bridge names the tag", () => {
 });
 
 test("every connector explains itself for the why? toggle", () => {
-  const path = shortestPath(graph, LANS, BGP, CONNECTIONS_DEFAULTS);
+  const path = shortestPath(graph, LANS, BGP, VAULT_CONNECTIONS);
   assert.ok(path);
   const connectors = pathTokens(graph, path).filter((t) => t.kind === "connector");
   assert.deepEqual(connectors.map((c) => c.detail), ["parent of · cost 1", "links to · cost 1"]);
 });
 
 test("a route through a hub shows what it paid", () => {
-  const opts = { ...CONNECTIONS_DEFAULTS, excludedHubNotes: [], useTagEdges: false, useDanglingEdges: false };
+  const opts = { ...VAULT_CONNECTIONS, excludedHubNotes: [], useTagEdges: false, useDanglingEdges: false };
   const g = buildGraph(withoutMocShortcut(), opts);
   const naive = shortestPath(g, LANS, BGP, { ...opts, hubPenaltyEnabled: false, maxHops: 2 });
   assert.ok(naive);
@@ -64,7 +64,7 @@ test("a route through a hub shows what it paid", () => {
 });
 
 test("a single node path renders as just that node", () => {
-  const path = shortestPath(graph, NETWORKING, NETWORKING, CONNECTIONS_DEFAULTS);
+  const path = shortestPath(graph, NETWORKING, NETWORKING, VAULT_CONNECTIONS);
   assert.ok(path);
   assert.equal(formatPath(graph, path), "Networking");
   assert.equal(pathSummary(path), "0 hops · cost 0");

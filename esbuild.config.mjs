@@ -1,7 +1,7 @@
 import esbuild from "esbuild";
 import process from "process";
 import builtins from "builtin-modules";
-import { copyFileSync, readFileSync, statSync, writeFileSync } from "fs";
+import { readFileSync, writeFileSync } from "fs";
 
 const prod = process.argv[2] === "production";
 
@@ -36,22 +36,6 @@ function leafletVersion() {
   return JSON.parse(readFileSync("node_modules/leaflet/package.json", "utf8")).version;
 }
 
-/**
- * Copy the offline world out of node_modules and into the shipped plugin.
- *
- * It stays TopoJSON rather than being expanded to GeoJSON here: the topology shares each border
- * between the two countries either side of it, so the same data as GeoJSON is several megabytes
- * instead of 756 KB. Converting it back at load time costs a few milliseconds and is worth it.
- *
- * Source is `world-atlas`, which is pre-built from Natural Earth 1:50m. Natural Earth is public
- * domain; world-atlas is ISC.
- */
-function copyWorldAtlas() {
-  const src = "node_modules/world-atlas/countries-50m.json";
-  const dest = "assets/countries-50m.json";
-  copyFileSync(src, dest);
-  console.log(`  ${dest}  ${(statSync(dest).size / 1024).toFixed(1)}kb`);
-}
 
 const opts = {
   entryPoints: ["src/main.ts"],
@@ -68,12 +52,10 @@ const opts = {
 
 if (prod) {
   buildStyles();
-  copyWorldAtlas();
   await esbuild.build(opts);
   process.exit(0);
 } else {
   buildStyles();
-  copyWorldAtlas();
   const ctx = await esbuild.context(opts);
   await ctx.watch();
 }

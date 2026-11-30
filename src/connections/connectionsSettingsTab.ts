@@ -29,7 +29,7 @@ export class ConnectionsSettingsSection {
 
     new Setting(containerEl)
       .setName("Excluded folders")
-      .setDesc("Left out of the graph entirely. _Archive alone is two thirds of the vault.")
+      .setDesc("Left out of the graph entirely: archives, templates, attachments.")
       .addTextArea((t) =>
         t.setValue(s.excludedFolders.join(", ")).onChange(async (v) => {
           s.excludedFolders = asList(v);

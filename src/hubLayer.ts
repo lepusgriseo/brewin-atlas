@@ -29,7 +29,7 @@ export class HubLayer {
     if (!map.getPane(SPOKE_PANE)) {
       const pane = map.createPane(SPOKE_PANE);
       pane.style.zIndex = String(SPOKE_Z);
-      pane.style.pointerEvents = "none";
+      pane.addClass("brewin-atlas-passthrough");
     }
     this.renderer = L.canvas({ padding: 0.3, pane: SPOKE_PANE });
     this.group = L.layerGroup().addTo(map);

@@ -60,7 +60,7 @@ const RENDERERS = new WeakMap<L.Map, L.Canvas>();
 function routeRenderer(map: L.Map): L.Canvas {
   let r = RENDERERS.get(map);
   if (!r) {
-    if (!map.getPane(ROUTE_PANE)) map.createPane(ROUTE_PANE).style.zIndex = "390";
+    if (!map.getPane(ROUTE_PANE)) map.createPane(ROUTE_PANE).addClass("brewin-atlas-route-pane");
     // A line two pixels wide is all but impossible to tap without some slack around it; a finger needs more.
     r = L.canvas({ pane: ROUTE_PANE, padding: 0.3, tolerance: Platform.isMobile ? 10 : 5 });
     RENDERERS.set(map, r);

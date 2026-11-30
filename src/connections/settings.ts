@@ -72,7 +72,7 @@ export interface ConnectionsSettings extends GraphOptions, PathOptions {
 }
 
 export const CONNECTIONS_DEFAULTS: ConnectionsSettings = {
-  excludedFolders: ["_Archive", "_Template", "06_Attachments", "00_Systems/AI Prompts", "00_Systems/Scripts/article_digest"],
+  excludedFolders: ["Archive", "Templates", "Attachments"],
   excludedTags: [],
   hierarchyField: "up",
   extraLinkFields: ["next", "related"],
@@ -82,7 +82,7 @@ export const CONNECTIONS_DEFAULTS: ConnectionsSettings = {
   hubPenaltyEnabled: true,
   hubSoftDegree: 12,
   hubExponent: 2,
-  excludedHubNotes: ["Days", "Weeks", "05_Resources", "Dictionary", "Books", "Films", "People", "Home"],
+  excludedHubNotes: ["Home"],
   costUp: 1.0,
   costLink: 1.0,
   costFrontmatter: 1.2,

@@ -23,7 +23,8 @@ const LEGACY_LINKS = {
 
 test("migration: a 1.1.0 data.json gains the world scope and adopts the old Links settings", () => {
   const s = migrateSettings(V1, LEGACY_LINKS);
-  assert.deepEqual(s.worldFolders, ["05_Resources", "07_Feed"]);
+  // A file from before the world graph gets the default scope.
+  assert.deepEqual(s.worldFolders, DEFAULT_SETTINGS.worldFolders);
   assert.equal(s.settingsVersion, SETTINGS_VERSION);
   assert.deepEqual(s.connections.excludedHubNotes, LEGACY_LINKS.excludedHubNotes);
   // A key the old Links file never stored still gets its default.
@@ -139,8 +140,8 @@ test("1.10 folds the cable and gas route keys into one list of route layers, kee
   const m = migrateSettings({ ...V1, cablesEnabled: false, gasEnabled: true, gasRoutesPath: "Elsewhere/gas.geojson" } as never, null);
   assert.equal(m.routeLayers.cables.enabled, false);
   assert.equal(m.routeLayers.gas.path, "Elsewhere/gas.geojson");
-  // Kinds the saved file never knew get their defaults.
-  assert.equal(m.routeLayers.power.enabled, true);
+  // Kinds the saved file never knew get their defaults: off, since no route file ships with the plugin.
+  assert.equal(m.routeLayers.power.enabled, false);
   assert.equal(m.routeLayers.sealanes.path, DEFAULT_SETTINGS.routeLayers.sealanes.path);
   for (const k of ["cablesEnabled", "cableRoutesPath", "gasEnabled", "gasRoutesPath"]) assert.ok(!(k in m), k);
 });
@@ -148,8 +149,8 @@ test("1.10 folds the cable and gas route keys into one list of route layers, kee
 test("a saved route layer keeps its switch while new kinds are added beside it", () => {
   const m = migrateSettings({ ...V1, routeLayers: { oil: { enabled: false, path: "x.geojson" } } } as never, null);
   assert.deepEqual(m.routeLayers.oil, { enabled: false, path: "x.geojson" });
-  assert.equal(m.routeLayers.rail.enabled, true);
+  assert.equal(m.routeLayers.rail.enabled, false);
   // The defaults themselves are never shared with a migrated copy.
-  m.routeLayers.rail.enabled = false;
-  assert.equal(DEFAULT_SETTINGS.routeLayers.rail.enabled, true);
+  m.routeLayers.rail.enabled = true;
+  assert.equal(DEFAULT_SETTINGS.routeLayers.rail.enabled, false);
 });

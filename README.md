@@ -64,8 +64,7 @@ count: raw counts answer "Crude oil ↔ Natural gas, 98 shared", which is true a
 - **Pins**: `location: "51.5, -0.1"` (or a lat/long pair) on any note in the atlas folder, plus the
   category tags. The atlas folder is *strict* — notes in it are expected to have coordinates — while
   other pin folders are lax.
-- **Graph**: the world graph spans configured folders (by default the reference library and the
-  feed). Edges come from `up:`, body links and every frontmatter link field; a link to a note that
+- **Graph**: the world graph spans configured folders (by default `Atlas` and `Feed`). Edges come from `up:`, body links and every frontmatter link field; a link to a note that
   does not exist becomes a bridge rather than being dropped.
 - **Feed**: one note per article, tagged `Article` and `Source/<name>`, plus a `Watch` tag for
   entities to follow.
@@ -91,6 +90,13 @@ views, and only views on screen redraw; one in a background tab or a closed draw
 next appears. On a phone the Connections text index is built the first time it is needed rather
 than at every start. The map remembers where it was left per device, in local storage.
 
+**Start with no pins** (Map settings) opens the map empty: pins are drawn once a kind, a country or a
+focus is chosen in the filter panel, whose header then offers **Show all pins** for the session. On a
+vault of a quarter of a million pins it skips grouping and drawing them all on every open, and
+panning stays instant. Pins carry their frontmatter and build their card's facts when the card
+opens; notes resolve their links only when the graph or the health check reads them; facet counts
+are reused while neither the pins nor the selection change.
+
 Settings cover the atlas and pin folders, the coordinate field, the category list, facet fields,
 tiles, clustering, the graph's hub penalties and excluded hub notes, the path search, and the
 analytics thresholds.
@@ -103,11 +109,30 @@ analytics thresholds.
 > overwrite another's settings — the viewport now lives in each device's local storage. Never
 > hand-edit `data.json` while Obsidian is running.
 
+## Network use
+
+Brewin Atlas goes online for three things, and only these:
+
+- **Map tiles.** With tiles switched on (the default), the map downloads raster tiles from the tile
+  server in settings, OpenStreetMap's by default, through Obsidian's `requestUrl` with an identifying
+  User-Agent as OpenStreetMap's tile policy asks. Tiles already shown are kept in memory; nothing is
+  fetched ahead of what you look at. Switch tiles off and the map draws its built-in world outline
+  (Natural Earth, bundled in the plugin) with no network at all.
+- **Capturing an article.** *Add article from URL* downloads the one page you paste, to stub a note
+  from it.
+- **The article digest (optional, desktop only, off by default).** If you point it at your own
+  article-digest script, Atlas starts it with Python on your computer and shows its output; the
+  script, not the plugin, decides what it fetches. The script is not part of this plugin, and the
+  feature is unavailable on mobile, where Obsidian cannot start a process.
+
+Nothing else leaves your device: no accounts, no telemetry.
+
 ## Installing
 
-Not in the community directory. Install from this repository with
-[BRAT](https://github.com/TfTHacker/obsidian42-brat), or copy `main.js`, `manifest.json`,
-`styles.css` and `assets/` into `<vault>/.obsidian/plugins/brewin-atlas/` and enable it.
+In Obsidian, open *Settings → Community plugins → Browse* and search for **Brewin Atlas**. Until it
+is listed there, install it from this repository with [BRAT](https://github.com/TfTHacker/obsidian42-brat),
+or copy `main.js`, `manifest.json` and `styles.css` from the latest release into
+`<vault>/.obsidian/plugins/brewin-atlas/` and enable it.
 
 ## Building
 
@@ -123,8 +148,9 @@ and views are not unit-tested. `esbuild` concatenates the three stylesheets into
 
 ## Caveats
 
-Written for one vault, so the defaults match its folder layout and its frontmatter vocabulary; all
-of it is settings. Betweenness is exact rather than sampled, which is fine at a few thousand notes
+Built for one large reference vault, so its frontmatter vocabulary (`Products`, `Operators`, `Owner`…)
+shows in the default facets; every folder, field and facet is a setting. Route files and feed notes
+are not included: the map is only as full as the notes you give it. Betweenness is exact rather than sampled, which is fine at a few thousand notes
 because it runs over flat typed arrays. No support is promised.
 
 MIT licensed.

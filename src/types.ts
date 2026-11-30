@@ -69,8 +69,13 @@ export interface Pin {
   fields: Map<string, LinkValue[]>;
   /** Built, still coming, or not happening — from the note's `Status:`. Absent means built. */
   state?: "built" | "planned" | "gone";
-  /** Plain facts for the card (status, capacity, …), in display order. */
+  /** Plain facts for the card (status, capacity, …), in display order. Built when a card opens, from `frontmatter`. */
   details?: [string, string][];
+  /**
+   * The note's frontmatter, kept so the card's facts can be read when its card opens: formatting them for every
+   * pin up front cost a tenth of the build on a quarter-million pins, for cards opened one at a time.
+   */
+  frontmatter?: Record<string, unknown>;
 }
 
 export interface AtlasInput {
@@ -109,6 +114,8 @@ export interface FilterState {
   hops: number;
   /** Whether the focus follows whatever note is in front. */
   followActive: boolean;
+  /** "Show all pins" was pressed while the map starts empty (settings.startEmpty): this session only. */
+  showAll?: boolean;
 }
 
 // ── Graph ────────────────────────────────────────────────────────────────────

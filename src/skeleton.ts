@@ -5,13 +5,12 @@
 // skeleton shows through. Coastlines and borders are enough to place a port in Angola, which is
 // what 150 of the pins in this vault actually need.
 //
-// Data is Natural Earth 1:50m by way of `world-atlas`, copied into assets/ at build time.
+// Data is Natural Earth 1:50m by way of `world-atlas`, bundled into main.js at build time.
 
-import { App, Notice, normalizePath } from "obsidian";
 import * as L from "leaflet";
 import { feature } from "topojson-client";
-
-const ASSET = "assets/countries-50m.json";
+import type { GeometryCollection, Topology } from "topojson-specification";
+import worldTopology from "world-atlas/countries-50m.json";
 
 /** Resolve a theme variable to the literal colour a canvas needs. */
 function themeColour(name: string, fallback: string): string {
@@ -37,32 +36,16 @@ export class SkeletonLayer {
   // repositioned on every pan. Created in addTo, once the pane it belongs to exists.
   private renderer: L.Canvas | null = null;
 
-  constructor(
-    private app: App,
-    private manifestDir: string
-  ) {}
-
-  /**
-   * Read and attach the world. Never rejects — a missing asset degrades the map to "tiles only",
-   * which is still usable, and must not take the pins down with it.
-   */
+  /** Attach the world. Async so callers can await it as before; the data is already in the bundle. */
   async addTo(map: L.Map): Promise<void> {
-    let topology: any;
-    try {
-      const path = normalizePath(`${this.manifestDir}/${ASSET}`);
-      topology = JSON.parse(await this.app.vault.adapter.read(path));
-    } catch (err) {
-      new Notice(`Brewin Atlas: offline world map missing (${ASSET}) — run npm run build`);
-      console.error("brewin-atlas: could not read", ASSET, err);
-      return;
-    }
+    const topology = worldTopology as Topology<{ land: GeometryCollection; countries: GeometryCollection }>;
 
     if (!map.getPane(SKELETON_PANE)) {
       const pane = map.createPane(SKELETON_PANE);
       pane.style.zIndex = String(SKELETON_Z);
       // The land fill is opaque, so anything drawn on it would be lost anyway; making the pane
       // click-through as well keeps it from swallowing map clicks meant for the tiles or a pin.
-      pane.style.pointerEvents = "none";
+      pane.addClass("brewin-atlas-passthrough");
     }
     this.renderer = L.canvas({ padding: 0.5, pane: SKELETON_PANE });
 

@@ -1,10 +1,10 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { ancestorsOf, buildGraph, childrenOf, danglingId, isVirtual, normalizeLinkpath, parentsOf, tagId } from "../../src/connections/graph";
-import { CONNECTIONS_DEFAULTS } from "../../src/connections/settings";
+import { VAULT_CONNECTIONS } from "../vaultSettings";
 import { ARCHIVED, BGP, CS, DICTIONARY, LANS, NETWORKING, ROUTING, SWITCHING, networkingInput } from "./fixtures/networking";
 
-const opts = CONNECTIONS_DEFAULTS;
+const opts = VAULT_CONNECTIONS;
 const graph = buildGraph(networkingInput, opts);
 
 function edgeBetween(a: string, b: string) {

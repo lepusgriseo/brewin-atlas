@@ -2,16 +2,16 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { buildGraph, danglingId, tagId } from "../../src/connections/graph";
 import { hubFactor, isDistinctRoute, kShortestPaths, overlap, shortestPath } from "../../src/connections/paths";
-import { CONNECTIONS_DEFAULTS } from "../../src/connections/settings";
+import { VAULT_CONNECTIONS } from "../vaultSettings";
 import { BGP, DICTIONARY, LANS, NETWORKING, ROUTING, SWITCHING, networkingInput, withoutMocShortcut } from "./fixtures/networking";
 
-const graph = buildGraph(networkingInput, CONNECTIONS_DEFAULTS);
+const graph = buildGraph(networkingInput, VAULT_CONNECTIONS);
 
 /** Settings with the hub blocklist off, so only the *penalty* can produce a good answer. */
-const noBlocklist = { ...CONNECTIONS_DEFAULTS, excludedHubNotes: [] };
+const noBlocklist = { ...VAULT_CONNECTIONS, excludedHubNotes: [] };
 
 test("the motivating example: LANs to BGP is two hops via Networking", () => {
-  const path = shortestPath(graph, LANS, BGP, CONNECTIONS_DEFAULTS);
+  const path = shortestPath(graph, LANS, BGP, VAULT_CONNECTIONS);
   assert.ok(path);
   assert.deepEqual(path.nodes, [LANS, NETWORKING, BGP]);
   assert.deepEqual(
@@ -25,8 +25,8 @@ test("the motivating example: LANs to BGP is two hops via Networking", () => {
 });
 
 test("paths are symmetric: reversing the endpoints reverses the route", () => {
-  const forward = shortestPath(graph, LANS, BGP, CONNECTIONS_DEFAULTS);
-  const back = shortestPath(graph, BGP, LANS, CONNECTIONS_DEFAULTS);
+  const forward = shortestPath(graph, LANS, BGP, VAULT_CONNECTIONS);
+  const back = shortestPath(graph, BGP, LANS, VAULT_CONNECTIONS);
   assert.ok(forward && back);
   assert.deepEqual(back.nodes, [...forward.nodes].reverse());
   assert.deepEqual(
@@ -56,14 +56,14 @@ test("the hub penalty is what rejects the Dictionary shortcut, not luck", () => 
 });
 
 test("hubFactor separates a topic hub from a filing hub", () => {
-  const f = (deg: number) => hubFactor(deg, CONNECTIONS_DEFAULTS);
+  const f = (deg: number) => hubFactor(deg, VAULT_CONNECTIONS);
   assert.equal(f(3), 1, "an ordinary note is never penalised");
   assert.equal(f(12), 1, "nor is one at the soft threshold");
   assert.ok(f(40) > 1.9 && f(40) < 2.3, "a topic MOC costs about double — still routable");
   assert.ok(f(172) > 3.9 && f(172) < 4.2, "Dictionary costs four times");
   assert.ok(f(485) > 5.5 && f(485) < 6.2, "Days effectively drops out");
   assert.ok(f(485) > f(172) && f(172) > f(40), "monotonic in degree");
-  assert.equal(hubFactor(485, { ...CONNECTIONS_DEFAULTS, hubPenaltyEnabled: false }), 1);
+  assert.equal(hubFactor(485, { ...VAULT_CONNECTIONS, hubPenaltyEnabled: false }), 1);
 });
 
 test("a shared missing note bridges two notes, and beats a broad shared tag", () => {
@@ -76,7 +76,7 @@ test("a shared missing note bridges two notes, and beats a broad shared tag", ()
   assert.equal(path.nodes.length, 3);
   assert.ok([danglingId("MAC"), danglingId("Routers")].includes(path.nodes[1]));
   assert.equal(path.steps[0].type, "dangling");
-  assert.ok(path.cost < 2 * CONNECTIONS_DEFAULTS.costTagHalfEdge);
+  assert.ok(path.cost < 2 * VAULT_CONNECTIONS.costTagHalfEdge);
 });
 
 test("a shared tag connects notes when nothing else does", () => {
@@ -100,19 +100,19 @@ test("the hop cap is a real constraint, not a filter over the cheapest route", (
 test("unreachable and degenerate cases return cleanly", () => {
   const g = buildGraph(
     { notes: [{ path: "lonely.md", title: "lonely", aliases: [], tags: [], links: [], danglingLinks: [], frontmatterLinks: [] }] },
-    CONNECTIONS_DEFAULTS
+    VAULT_CONNECTIONS
   );
-  assert.equal(shortestPath(g, "lonely.md", "missing.md", CONNECTIONS_DEFAULTS), null);
-  assert.equal(shortestPath(graph, LANS, "missing.md", CONNECTIONS_DEFAULTS), null);
-  const self = shortestPath(graph, LANS, LANS, CONNECTIONS_DEFAULTS);
+  assert.equal(shortestPath(g, "lonely.md", "missing.md", VAULT_CONNECTIONS), null);
+  assert.equal(shortestPath(graph, LANS, "missing.md", VAULT_CONNECTIONS), null);
+  const self = shortestPath(graph, LANS, LANS, VAULT_CONNECTIONS);
   assert.deepEqual(self, { nodes: [LANS], steps: [], cost: 0 });
 });
 
 test("blocked hub notes are never routed through, but stay reachable as a destination", () => {
   // `Dictionary` is on the default blocklist.
-  const viaDict = shortestPath(graph, LANS, BGP, { ...CONNECTIONS_DEFAULTS, useTagEdges: false, useDanglingEdges: false });
+  const viaDict = shortestPath(graph, LANS, BGP, { ...VAULT_CONNECTIONS, useTagEdges: false, useDanglingEdges: false });
   assert.equal(viaDict?.nodes.includes(DICTIONARY), false);
-  assert.ok(shortestPath(graph, LANS, DICTIONARY, CONNECTIONS_DEFAULTS), "still findable as an endpoint");
+  assert.ok(shortestPath(graph, LANS, DICTIONARY, VAULT_CONNECTIONS), "still findable as an endpoint");
 });
 
 test("k-shortest offers different explanations, not one route with detours", () => {
@@ -174,7 +174,7 @@ test("the diversity filter rejects reworded routes", () => {
 });
 
 test("per-step costs are reported so the why? toggle can explain a route", () => {
-  const path = shortestPath(graph, LANS, DICTIONARY, CONNECTIONS_DEFAULTS);
+  const path = shortestPath(graph, LANS, DICTIONARY, VAULT_CONNECTIONS);
   assert.ok(path);
   assert.equal(path.steps.length, 1);
   assert.ok(path.steps[0].cost > 4, "entering a 172-degree note is what the route paid for");

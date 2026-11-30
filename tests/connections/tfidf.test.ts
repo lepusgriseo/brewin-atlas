@@ -2,9 +2,9 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { noteTerms, normalizeToken, stripMarkup, tokenize } from "../../src/connections/tokenize";
 import { TfIdfIndex } from "../../src/connections/tfidf";
-import { CONNECTIONS_DEFAULTS } from "../../src/connections/settings";
+import { VAULT_CONNECTIONS } from "../vaultSettings";
 
-const opts = { minTokenLength: CONNECTIONS_DEFAULTS.minTokenLength };
+const opts = { minTokenLength: VAULT_CONNECTIONS.minTokenLength };
 
 test("markup is stripped but its content is kept", () => {
   assert.match(stripMarkup("see [[a/b/Networking|Networking]] now"), /\bNetworking\b/);

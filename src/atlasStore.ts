@@ -2,7 +2,7 @@
 // consumes. Nothing downstream imports `App` or `TFile`, which is what keeps the rest of the
 // plugin testable against literal fixtures.
 
-import { cardDetails, pinState } from "./pinState";
+import { pinState } from "./pinState";
 import { App, CachedMetadata, TFile, getAllTags } from "obsidian";
 
 import { deriveCategory } from "./categories";
@@ -19,6 +19,47 @@ export interface AtlasSnapshot {
   rejected: { path: string; title: string; reason: string; raw: string }[];
 }
 
+
+/**
+ * A note whose outgoing links are resolved only when something reads them — the relations graph and the health
+ * report do; drawing the map does not. Resolving them for a quarter of a million notes on every build cost about
+ * 0.2 s that a plain map never used.
+ */
+class StoreNote implements NoteInput {
+  path: string;
+  title: string;
+  folder: string;
+  rawLocation: unknown;
+  requiresLocation?: boolean;
+  tags: string[];
+  rawTags: unknown;
+  fields: Map<string, LinkValue[]>;
+  private linksMemo: string[] | undefined;
+  private danglingMemo: string[] | undefined;
+
+  constructor(
+    base: Omit<NoteInput, "links" | "danglingLinks">,
+    private readLinks: () => string[],
+    private readDangling: () => string[]
+  ) {
+    this.path = base.path;
+    this.title = base.title;
+    this.folder = base.folder;
+    this.rawLocation = base.rawLocation;
+    this.requiresLocation = base.requiresLocation;
+    this.tags = base.tags;
+    this.rawTags = base.rawTags;
+    this.fields = base.fields;
+  }
+
+  get links(): string[] {
+    return (this.linksMemo ??= this.readLinks());
+  }
+
+  get danglingLinks(): string[] {
+    return (this.danglingMemo ??= this.readDangling());
+  }
+}
 export class AtlasStore {
   private cache: AtlasSnapshot | null = null;
   /** What the last full build took, in ms. The plugin spaces refreshes out by it. */
@@ -85,18 +126,20 @@ export class AtlasStore {
       const allTags = (getAllTags(cache) ?? []).map((t) => t.replace(/^#/, ""));
       const tags = allTags.filter(isWellFormedTag);
 
-      const note: NoteInput = {
-        path: file.path,
-        title: file.basename,
-        folder,
-        rawLocation: fm[this.settings.locationField],
-        requiresLocation: hit.strict,
-        tags,
-        rawTags: fm.tags,
-        fields: this.readFields(cache.frontmatterLinks, file.path),
-        links: this.linksExcludingHierarchy(cache, file),
-        danglingLinks: Object.keys(this.app.metadataCache.unresolvedLinks[file.path] ?? {}),
-      };
+      const note: NoteInput = new StoreNote(
+        {
+          path: file.path,
+          title: file.basename,
+          folder,
+          rawLocation: fm[this.settings.locationField],
+          requiresLocation: hit.strict,
+          tags,
+          rawTags: fm.tags,
+          fields: this.readFields(cache.frontmatterLinks, file.path),
+        },
+        () => this.linksExcludingHierarchy(cache, file),
+        () => Object.keys(this.app.metadataCache.unresolvedLinks[file.path] ?? {})
+      );
       notes.push(note);
 
       // A pin-folder note with no `location:` key at all is a MOC or sub-region page, not a
@@ -119,7 +162,7 @@ export class AtlasStore {
         tags: note.tags,
         fields: note.fields,
         state: pinState(fm.Status ?? fm.status),
-        details: cardDetails(fm),
+        frontmatter: fm,
       });
     }
 

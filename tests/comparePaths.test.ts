@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { laneOffset, routeLanes, routeTokens } from "../src/comparePaths";
 import { kShortestPaths } from "../src/connections/paths";
 import { FrontmatterLinkInput, GraphPath, NoteInput } from "../src/connections/types";
-import { WORLD_PATH_DEFAULTS } from "../src/settings";
+import { VAULT_WORLD_PATH } from "./vaultSettings";
 import { buildWorldEngineGraph, toAtlasGraph } from "../src/worldGraph";
 
 const P = (title: string) => `05_Resources/${title}.md`;
@@ -58,7 +58,7 @@ function nodeAt(layout: ReturnType<typeof routeLanes>, title: string) {
 }
 
 test("compare: the finder returns both routes, cheapest first", () => {
-  const routes = kShortestPaths(MINING.engine, P("Glencore"), P("Communism"), WORLD_PATH_DEFAULTS);
+  const routes = kShortestPaths(MINING.engine, P("Glencore"), P("Communism"), VAULT_WORLD_PATH);
   assert.deepEqual(
     routes.map((r) => r.nodes),
     [
@@ -73,7 +73,7 @@ test("lanes: lane 0 runs through the middle, later lanes alternate above and bel
 });
 
 test("lanes: the focus sits left, the target right, and each route gets its own lane", () => {
-  const routes = kShortestPaths(MINING.engine, P("Glencore"), P("Communism"), WORLD_PATH_DEFAULTS);
+  const routes = kShortestPaths(MINING.engine, P("Glencore"), P("Communism"), VAULT_WORLD_PATH);
   const layout = routeLanes(MINING.atlas, routes, LANES);
 
   const focus = nodeAt(layout, "Glencore");
@@ -91,7 +91,7 @@ test("lanes: the focus sits left, the target right, and each route gets its own 
 });
 
 test("lanes: every edge and node is coloured by the field that made it", () => {
-  const routes = kShortestPaths(MINING.engine, P("Glencore"), P("Communism"), WORLD_PATH_DEFAULTS);
+  const routes = kShortestPaths(MINING.engine, P("Glencore"), P("Communism"), VAULT_WORLD_PATH);
   const layout = routeLanes(MINING.atlas, routes, LANES);
   const edge = (a: string, b: string) =>
     layout.edges.find((e) => (e.from === P(a) && e.to === P(b)) || (e.from === P(b) && e.to === P(a)));
@@ -130,7 +130,7 @@ test("lanes: no routes, no diagram", () => {
 });
 
 test("route tokens: a frontmatter step names its field, pointing the way the link runs", () => {
-  const routes = kShortestPaths(MINING.engine, P("Glencore"), P("Communism"), WORLD_PATH_DEFAULTS);
+  const routes = kShortestPaths(MINING.engine, P("Glencore"), P("Communism"), VAULT_WORLD_PATH);
   assert.deepEqual(
     routeTokens(MINING.atlas, routes[0]).map((t) => t.text),
     ["Glencore", "—Products→", "Coal", "←", "United States", "←", "Communism"]
@@ -143,7 +143,7 @@ test("route tokens: a frontmatter step names its field, pointing the way the lin
 
 test("route tokens: a bridge through a missing note is one connector, not a stop", () => {
   const g = world([note("Tengiz Field", { dangling: ["Chevron"] }), note("Agbami Field", { dangling: ["Chevron"] })]);
-  const [only] = kShortestPaths(g.engine, P("Tengiz Field"), P("Agbami Field"), WORLD_PATH_DEFAULTS);
+  const [only] = kShortestPaths(g.engine, P("Tengiz Field"), P("Agbami Field"), VAULT_WORLD_PATH);
   const tokens = routeTokens(g.atlas, only);
   assert.deepEqual(
     tokens.map((t) => t.text),
@@ -164,9 +164,9 @@ test("compare defaults: routes stay out of the 05_Resources index unless the blo
     note("Mediterranean", { links: [P("Cuba")] }),
     note("Cuba", { fm: [up("05_Resources")] }),
   ]);
-  const avoided = kShortestPaths(g.engine, P("Fascism"), P("Cuba"), WORLD_PATH_DEFAULTS);
+  const avoided = kShortestPaths(g.engine, P("Fascism"), P("Cuba"), VAULT_WORLD_PATH);
   assert.deepEqual(avoided.map((r) => r.nodes), [[P("Fascism"), P("Italy"), P("Mediterranean"), P("Cuba")]]);
 
-  const allowed = kShortestPaths(g.engine, P("Fascism"), P("Cuba"), { ...WORLD_PATH_DEFAULTS, excludedHubNotes: [] });
+  const allowed = kShortestPaths(g.engine, P("Fascism"), P("Cuba"), { ...VAULT_WORLD_PATH, excludedHubNotes: [] });
   assert.deepEqual(allowed[0].nodes, [P("Fascism"), P("05_Resources"), P("Cuba")]);
 });

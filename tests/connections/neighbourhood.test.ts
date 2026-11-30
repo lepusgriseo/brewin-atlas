@@ -2,10 +2,10 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { buildGraph, danglingId } from "../../src/connections/graph";
 import { neighbourCount, neighbourhoodOf } from "../../src/connections/neighbourhood";
-import { CONNECTIONS_DEFAULTS } from "../../src/connections/settings";
+import { VAULT_CONNECTIONS } from "../vaultSettings";
 import { BGP, CS, DICTIONARY, LANS, NETWORKING, ROUTING, SWITCHING, networkingInput } from "./fixtures/networking";
 
-const graph = buildGraph(networkingInput, CONNECTIONS_DEFAULTS);
+const graph = buildGraph(networkingInput, VAULT_CONNECTIONS);
 
 test("the hierarchy reads as a breadcrumb in both directions", () => {
   const n = neighbourhoodOf(graph, LANS);
@@ -61,7 +61,7 @@ test("shared tags are listed as a bridge, most-shared first", () => {
 test("an isolated note yields an empty neighbourhood rather than throwing", () => {
   const g = buildGraph(
     { notes: [{ path: "lonely.md", title: "lonely", aliases: [], tags: [], links: [], danglingLinks: [], frontmatterLinks: [] }] },
-    CONNECTIONS_DEFAULTS
+    VAULT_CONNECTIONS
   );
   const n = neighbourhoodOf(g, "lonely.md");
   assert.equal(neighbourCount(n), 0);

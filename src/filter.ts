@@ -22,6 +22,11 @@ export interface FilterInput {
   /** Path of the note currently in front, for the follow-active highlight. */
   activePath: string | null;
   hubCutoff: number;
+  /**
+   * The map starts empty (settings.startEmpty): with nothing chosen it shows nothing, rather than every pin, until
+   * a kind, a country, a focus — or "Show all pins" — says what to draw.
+   */
+  requireChoice?: boolean;
 }
 
 export interface FilterResult {
@@ -32,6 +37,7 @@ export interface FilterResult {
 
 export function applyFilters(input: FilterInput): FilterResult {
   const { pins, graph, state, activePath, hubCutoff } = input;
+  if (input.requireChoice && !state.showAll && !isFiltering(state)) return { visible: [], highlighted: null };
 
   let visible = applyFacets(pins, state.selections);
 

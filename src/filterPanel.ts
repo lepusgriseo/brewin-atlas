@@ -17,6 +17,8 @@ export interface FilterPanelEvents {
   /** The kinds of route this map has, for a switch each: only kinds whose route file gave routes. */
   routeLayers: () => { id: string; label: string; on: boolean }[];
   onRouteToggle: (id: string, on: boolean) => void;
+  /** "Show all pins" / "Hide all" while the map starts empty. */
+  onShowAll: (on: boolean) => void;
 }
 
 /** How many values a section shows before it needs asking. */
@@ -60,6 +62,13 @@ export class FilterPanel {
     if (active) {
       const clear = head.createEl("button", { cls: "brewin-atlas-clear", text: "Clear" });
       clear.addEventListener("click", () => this.events.onClear());
+    } else if (this.settings.startEmpty) {
+      // An empty map is the setting working, not a fault: say what draws pins, and offer everything.
+      const all = head.createEl("button", { cls: "brewin-atlas-clear", text: state.showAll ? "Hide all" : "Show all pins" });
+      all.addEventListener("click", () => this.events.onShowAll(!state.showAll));
+      if (!state.showAll) {
+        this.el.createDiv({ cls: "brewin-atlas-panel-summary", text: "The map starts empty: choose a kind, a country or a focus below to draw its pins." });
+      }
     }
 
     this.el.createDiv({

@@ -3,10 +3,10 @@ import { test } from "node:test";
 import { buildGraph } from "../../src/connections/graph";
 import { alreadyLinked, suggestLinks, SuggestInput } from "../../src/connections/suggest";
 import { combine, rankItems, scoreMatch } from "../../src/connections/rank";
-import { CONNECTIONS_DEFAULTS } from "../../src/connections/settings";
+import { VAULT_CONNECTIONS } from "../vaultSettings";
 import { BGP, DICTIONARY, LANS, NETWORKING, ROUTING, SWITCHING, networkingInput } from "./fixtures/networking";
 
-const graph = buildGraph(networkingInput, CONNECTIONS_DEFAULTS);
+const graph = buildGraph(networkingInput, VAULT_CONNECTIONS);
 
 function input(over: Partial<SuggestInput> = {}): SuggestInput {
   return {
@@ -30,7 +30,7 @@ test("notes already connected either way are never suggested", () => {
     graph,
     LANS,
     input({ similarity: new Map([[NETWORKING, 0.9], [SWITCHING, 0.9], [ROUTING, 0.9]]) }),
-    CONNECTIONS_DEFAULTS
+    VAULT_CONNECTIONS
   );
   assert.equal(suggestions.some((s) => s.path === NETWORKING), false);
   assert.equal(suggestions.some((s) => s.path === SWITCHING), false);
@@ -42,7 +42,7 @@ test("a title mentioned in prose is a strong signal and says so", () => {
     graph,
     LANS,
     input({ mentions: new Map([[ROUTING, { phrase: "Routing Protocols", alias: false }]]) }),
-    CONNECTIONS_DEFAULTS
+    VAULT_CONNECTIONS
   );
   const hit = s.find((x) => x.path === ROUTING);
   assert.ok(hit);
@@ -50,8 +50,8 @@ test("a title mentioned in prose is a strong signal and says so", () => {
 });
 
 test("an alias mention counts for less than the real title", () => {
-  const byTitle = suggestLinks(graph, LANS, input({ mentions: new Map([[ROUTING, { phrase: "Routing Protocols", alias: false }]]) }), CONNECTIONS_DEFAULTS);
-  const byAlias = suggestLinks(graph, LANS, input({ mentions: new Map([[ROUTING, { phrase: "RP", alias: true }]]) }), CONNECTIONS_DEFAULTS);
+  const byTitle = suggestLinks(graph, LANS, input({ mentions: new Map([[ROUTING, { phrase: "Routing Protocols", alias: false }]]) }), VAULT_CONNECTIONS);
+  const byAlias = suggestLinks(graph, LANS, input({ mentions: new Map([[ROUTING, { phrase: "RP", alias: true }]]) }), VAULT_CONNECTIONS);
   const a = byTitle.find((x) => x.path === ROUTING);
   const b = byAlias.find((x) => x.path === ROUTING);
   assert.ok(a && b);
@@ -64,7 +64,7 @@ test("hub damping keeps a busy note off the top without banning it", () => {
     graph,
     LANS,
     input({ similarity: new Map([[DICTIONARY, 0.9], [ROUTING, 0.9]]) }),
-    { ...CONNECTIONS_DEFAULTS, minSuggestionScore: 0 }
+    { ...VAULT_CONNECTIONS, minSuggestionScore: 0 }
   );
   const dict = s.find((x) => x.path === DICTIONARY);
   const routing = s.find((x) => x.path === ROUTING);
@@ -74,12 +74,12 @@ test("hub damping keeps a busy note off the top without banning it", () => {
 
   // Prove the damping itself on a note that is not already linked.
   const undamped = suggestLinks(graph, BGP, input({ similarity: new Map([[SWITCHING, 0.9]]) }), {
-    ...CONNECTIONS_DEFAULTS,
+    ...VAULT_CONNECTIONS,
     minSuggestionScore: 0,
     hubDamping: 0,
   });
   const damped = suggestLinks(graph, BGP, input({ similarity: new Map([[SWITCHING, 0.9]]) }), {
-    ...CONNECTIONS_DEFAULTS,
+    ...VAULT_CONNECTIONS,
     minSuggestionScore: 0,
     hubDamping: 0.25,
   });
@@ -88,7 +88,7 @@ test("hub damping keeps a busy note off the top without banning it", () => {
 
 test("siblings under the same parent are recognised", () => {
   const s = suggestLinks(graph, LANS, input({ similarity: new Map([[ROUTING, 0.5]]) }), {
-    ...CONNECTIONS_DEFAULTS,
+    ...VAULT_CONNECTIONS,
     minSuggestionScore: 0,
   });
   const hit = s.find((x) => x.path === ROUTING);
@@ -97,22 +97,22 @@ test("siblings under the same parent are recognised", () => {
 });
 
 test("every suggestion states at least one reason, and weak ones are dropped", () => {
-  const s = suggestLinks(graph, LANS, input({ similarity: new Map([[ROUTING, 0.9], [BGP, 0.01]]) }), CONNECTIONS_DEFAULTS);
+  const s = suggestLinks(graph, LANS, input({ similarity: new Map([[ROUTING, 0.9], [BGP, 0.01]]) }), VAULT_CONNECTIONS);
   for (const hit of s) assert.ok(hit.reasons.length > 0, `${hit.title} was suggested for no stated reason`);
   assert.equal(s.some((x) => x.path === BGP), false, "0.01 similarity is not a suggestion");
 });
 
 test("ordering is stable and capped", () => {
   const similarity = new Map([[ROUTING, 0.9], [BGP, 0.9]]);
-  const a = suggestLinks(graph, LANS, input({ similarity }), { ...CONNECTIONS_DEFAULTS, minSuggestionScore: 0 });
-  const b = suggestLinks(graph, LANS, input({ similarity }), { ...CONNECTIONS_DEFAULTS, minSuggestionScore: 0 });
+  const a = suggestLinks(graph, LANS, input({ similarity }), { ...VAULT_CONNECTIONS, minSuggestionScore: 0 });
+  const b = suggestLinks(graph, LANS, input({ similarity }), { ...VAULT_CONNECTIONS, minSuggestionScore: 0 });
   assert.deepEqual(a.map((x) => x.path), b.map((x) => x.path), "ties break on title, not iteration order");
-  const capped = suggestLinks(graph, LANS, input({ similarity }), { ...CONNECTIONS_DEFAULTS, minSuggestionScore: 0, maxSuggestions: 1 });
+  const capped = suggestLinks(graph, LANS, input({ similarity }), { ...VAULT_CONNECTIONS, minSuggestionScore: 0, maxSuggestions: 1 });
   assert.equal(capped.length, 1);
 });
 
 test("virtual bridges are never suggested as notes to link", () => {
-  const s = suggestLinks(graph, LANS, input(), { ...CONNECTIONS_DEFAULTS, minSuggestionScore: 0 });
+  const s = suggestLinks(graph, LANS, input(), { ...VAULT_CONNECTIONS, minSuggestionScore: 0 });
   assert.equal(s.some((x) => x.path.startsWith("?") || x.path.startsWith("#")), false);
 });
 

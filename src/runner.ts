@@ -29,18 +29,35 @@ export interface RunCallbacks {
   onExit: (code: number | null) => void;
 }
 
+/** The Node modules the runner uses. Only the desktop app has them. */
+export interface DesktopNode {
+  fs: typeof import("fs");
+  path: typeof import("path");
+  spawn: typeof import("child_process").spawn;
+}
+
+/** Node's modules on the desktop app; null on mobile, or in a build with Node switched off. */
+export function desktopNode(): DesktopNode | null {
+  if (Platform.isDesktopApp) {
+    try {
+      return {
+        fs: require("fs") as typeof import("fs"),
+        path: require("path") as typeof import("path"),
+        spawn: (require("child_process") as typeof import("child_process")).spawn,
+      };
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 /** Why the runner cannot start, or null when it can. */
 export function unavailableReason(): string | null {
   if (!Platform.isDesktopApp) {
     return "Running a script needs the desktop app; the mobile app has no way to start a process.";
   }
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    require("child_process");
-    return null;
-  } catch {
-    return "This build of Obsidian does not expose Node, so the script cannot be started.";
-  }
+  return desktopNode() ? null : "This build of Obsidian does not expose Node, so the script cannot be started.";
 }
 
 /** Absolute path to the vault, or null when the vault is not on a real filesystem. */
@@ -58,8 +75,9 @@ export function vaultPath(vault: Vault): string | null {
  * Python rather than a silent nothing.
  */
 export function resolvePython(scriptDir: string, configured: string): { path: string; fromVenv: boolean } {
-  const path = require("path") as typeof import("path");
-  const fs = require("fs") as typeof import("fs");
+  const node = desktopNode();
+  if (!node) return { path: "python3", fromVenv: false };
+  const { path, fs } = node;
 
   if (configured && configured.trim()) {
     const explicit = path.isAbsolute(configured) ? configured : path.join(scriptDir, configured);
@@ -92,8 +110,9 @@ export function preflight(vault: Vault, folder: string, entry: string, configure
   const base = vaultPath(vault);
   if (!base) return { ...blank, problem: "This vault is not stored on a normal filesystem." };
 
-  const path = require("path") as typeof import("path");
-  const fs = require("fs") as typeof import("fs");
+  const node = desktopNode();
+  if (!node) return { ...blank, problem: "Running a script needs the desktop app." };
+  const { path, fs } = node;
 
   const scriptDir = path.join(base, folder);
   if (!fs.existsSync(scriptDir)) {
@@ -120,7 +139,13 @@ export function runDigest(
   request: RunRequest,
   callbacks: RunCallbacks
 ): RunHandle {
-  const { spawn } = require("child_process") as typeof import("child_process");
+  const node = desktopNode();
+  if (!node) {
+    callbacks.onLine("Running a script needs the desktop app.", "err");
+    callbacks.onExit(null);
+    return { cancel: () => {} };
+  }
+  const { spawn } = node;
 
   const args = buildArgs(preflightResult.entryPath, request);
   callbacks.onLine(displayCommand(preflightResult.python, args), "meta");

@@ -204,6 +204,16 @@ export class BrewinAtlasSettingTab extends PluginSettingTab {
     new Setting(containerEl).setName("Map").setHeading();
 
     new Setting(containerEl)
+      .setName("Start with no pins")
+      .setDesc("Open the map empty and draw pins only once you choose a kind, a country or a focus in the filter panel — faster on a large vault. \"Show all pins\" in the panel draws everything for that session.")
+      .addToggle((t) =>
+        t.setValue(s.startEmpty).onChange(async (v) => {
+          s.startEmpty = v;
+          await this.save();
+        })
+      );
+
+    new Setting(containerEl)
       .setName("Load map tiles")
       .setDesc("Fetch street-level tiles when online. Turn off to use only the offline world map.")
       .addToggle((t) =>
@@ -333,7 +343,7 @@ export class BrewinAtlasSettingTab extends PluginSettingTab {
       )
       .addTextArea((t) => {
         t.inputEl.rows = 5;
-        t.inputEl.style.width = "100%";
+        t.inputEl.addClass("brewin-atlas-full-width");
         t.setValue(s.entitySources.map((e) => `${e.folder} = ${e.kind}`).join("\n"));
         t.onChange(async (v) => {
           const parsed = v
