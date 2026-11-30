@@ -51,7 +51,7 @@ test("a trailing slash on the configured folder does not break the strict test",
 });
 
 test("anything outside every pin root is not in scope at all", () => {
-  assert.equal(rootOf("04_Areas/People/Tim.md", ROOTS, ATLAS), null);
+  assert.equal(rootOf("04_Areas/People/Alex.md", ROOTS, ATLAS), null);
   // A sibling whose name merely starts with the root is not inside it.
   assert.equal(rootOf("05_Resources/Atlas Notes/Something.md", ROOTS, ATLAS), null);
 });
