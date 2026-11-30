@@ -1,8 +1,8 @@
 {
   "id": "brewin-atlas",
   "name": "Brewin Atlas",
-  "version": "1.13.0",
-  "minAppVersion": "1.8.7",
+  "version": "1.14.0",
+  "minAppVersion": "1.13.0",
   "description": "Map and explore your notes: pins from frontmatter coordinates, a multi-hop relations graph, paths and suggested links between notes, a news feed with trends, and analytics on what your vault is missing.",
   "author": "lepusalbus",
   "isDesktopOnly": false

@@ -23,6 +23,7 @@ import { unavailableReason } from "./runner";
 import { AnalyticsTab } from "./settings";
 import { EdgeType, LinkGraph } from "./types";
 import { CaptureUrlModal } from "./urlCapture";
+import { notesInAll } from "./notesIn";
 
 export const ANALYTICS_VIEW_TYPE = "brewin-atlas-analytics";
 /** What the view was called while it was the Brewin Intel dashboard — see `main.ts`. */
@@ -376,9 +377,7 @@ export class AnalyticsView extends ItemView {
   /** Every note in the world folders, with its size and last edit — `TFile.stat`, which the graph drops. */
   private noteRecords(): NoteRecord[] {
     const folders = this.plugin.settings.worldFolders.map((f) => f.replace(/\/+$/, ""));
-    return this.app.vault
-      .getMarkdownFiles()
-      .filter((f) => folders.some((root) => f.path === root + ".md" || f.path.startsWith(root + "/")))
+    return notesInAll(this.app, folders, true)
       .map((f) => ({ path: f.path, title: f.basename, size: f.stat.size, mtime: f.stat.mtime }));
   }
 

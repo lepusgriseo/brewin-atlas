@@ -11,6 +11,7 @@ import { fieldNameOf, isWellFormedTag, normalizeLinkpath } from "./frontmatter";
 import { pinRoots, rootOf } from "./pinRoots";
 import { BrewinAtlasSettings } from "./settings";
 import { AtlasInput, LinkValue, NoteInput, Pin } from "./types";
+import { notesInAll } from "./notesIn";
 
 export interface AtlasSnapshot {
   input: AtlasInput;
@@ -109,7 +110,7 @@ export class AtlasStore {
     const rejected: AtlasSnapshot["rejected"] = [];
     const seen = new Set<string>();
 
-    for (const file of this.app.vault.getMarkdownFiles()) {
+    for (const file of notesInAll(this.app, roots)) {
       const hit = rootOf(file.path, roots, this.settings.atlasFolder);
       if (!hit || seen.has(file.path)) continue;
       seen.add(file.path);
@@ -180,9 +181,10 @@ export class AtlasStore {
       .filter((f) => f.length > 0 && !pinned.has(f));
     if (roots.length === 0) return [];
 
-    const files = this.app.vault
-      .getMarkdownFiles()
-      .filter((f) => roots.some((root) => f.path === root || f.path.startsWith(root + "/")));
+    const single = roots
+      .map((root) => this.app.vault.getAbstractFileByPath(root))
+      .filter((f): f is TFile => f instanceof TFile && f.extension === "md");
+    const files = [...new Map([...notesInAll(this.app, roots), ...single].map((f) => [f.path, f])).values()];
 
     return files.map((file) => {
       const cache = this.app.metadataCache.getFileCache(file);

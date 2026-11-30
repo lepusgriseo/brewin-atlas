@@ -28,6 +28,7 @@ import { searchItems } from "./search";
 import { categoryLabel } from "./categories";
 import { Coord } from "./types";
 import { buildWorldEngineGraph, toAtlasGraph } from "./worldGraph";
+import { notesInAll } from "./notesIn";
 
 export default class BrewinAtlasPlugin extends Plugin {
   settings!: BrewinAtlasSettings;
@@ -240,8 +241,7 @@ export default class BrewinAtlasPlugin extends Plugin {
   /** How many notes the world folders hold — the home screen's "notes they relate to". */
   worldNoteCount(): number {
     if (this.worldNotes_ === null) {
-      const roots = this.settings.worldFolders.map((f) => f.replace(/\/+$/, "") + "/");
-      this.worldNotes_ = this.app.vault.getMarkdownFiles().filter((f) => roots.some((r) => f.path.startsWith(r))).length;
+      this.worldNotes_ = notesInAll(this.app, this.settings.worldFolders).length;
     }
     return this.worldNotes_;
   }

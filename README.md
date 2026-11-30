@@ -127,6 +127,13 @@ Brewin Atlas goes online for three things, and only these:
 
 Nothing else leaves your device: no accounts, no telemetry.
 
+## Vault access
+
+The map, the feed and the analytics read only the folders in settings, by walking them. The link
+finder (*Connections*) and its search cover the whole vault apart from the excluded folders, because
+finding a path between any two notes needs every note's links. Atlas writes only notes you create or
+move with it. Nothing leaves your device beyond what *Network use* lists.
+
 ## Installing
 
 In Obsidian, open *Settings → Community plugins → Browse* and search for **Brewin Atlas**. Until it

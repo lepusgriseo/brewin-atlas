@@ -8,6 +8,7 @@ import { isoDate } from "./dates";
 import { EntityIndex } from "./entityIndex";
 import { BrewinAtlasSettings } from "./settings";
 import { Article, Entity, EntityKind, IntelSnapshot } from "./feedTypes";
+import { notesInAll } from "./notesIn";
 
 export class FeedStore {
   private cache: IntelSnapshot | null = null;
@@ -73,7 +74,8 @@ export class FeedStore {
     const entities: Entity[] = [];
     const malformed: IntelSnapshot["malformed"] = [];
 
-    for (const file of this.app.vault.getMarkdownFiles()) {
+    const folders = [this.settings.feedFolder, ...this.settings.entitySources.map((s) => s.folder)];
+    for (const file of notesInAll(this.app, folders, true)) {
       const cache = this.app.metadataCache.getFileCache(file);
       if (!cache) continue;
       const fm = cache.frontmatter ?? {};
