@@ -24,6 +24,7 @@ import { AnalyticsTab } from "./settings";
 import { EdgeType, LinkGraph } from "./types";
 import { CaptureUrlModal } from "./urlCapture";
 import { notesInAll } from "./notesIn";
+import { runAsync } from "./runAsync";
 
 export const ANALYTICS_VIEW_TYPE = "brewin-atlas-analytics";
 /** What the view was called while it was the Brewin Intel dashboard — see `main.ts`. */
@@ -104,7 +105,7 @@ export class AnalyticsView extends ItemView {
     for (const tab of TABS) {
       const btn = bar.createEl("button", { cls: "brewin-atlas-analytics-tab" });
       btn.toggleClass("is-active", tab.id === current);
-      if (tab.id === current) requestAnimationFrame(() => btn.scrollIntoView({ block: "nearest", inline: "nearest" }));
+      if (tab.id === current) window.requestAnimationFrame(() => btn.scrollIntoView({ block: "nearest", inline: "nearest" }));
       setIcon(btn.createSpan({ cls: "brewin-atlas-analytics-tab-icon" }), tab.icon);
       btn.createSpan({ text: tab.label });
       btn.addEventListener("click", () => {
@@ -439,10 +440,10 @@ export class AnalyticsView extends ItemView {
 
   private copyButton(parent: HTMLElement, label: string, text: () => string): HTMLElement {
     const btn = parent.createEl("button", { cls: "brewin-atlas-intel-copy", text: label });
-    btn.addEventListener("click", async () => {
+    btn.addEventListener("click", () => runAsync(async () => {
       await navigator.clipboard.writeText(text());
       new Notice("Brewin Atlas: prompt copied - paste it to Claude");
-    });
+    }));
     return btn;
   }
 

@@ -74,7 +74,7 @@ export class AtlasTileLayer extends L.TileLayer {
   }
 
   createTile(coords: L.Coords, done: L.DoneCallback): HTMLElement {
-    const tile = document.createElement("img");
+    const tile = createEl("img");
     tile.alt = "";
     // Leaflet fades tiles in on load; without this the element never reaches opacity 1.
     tile.setAttribute("role", "presentation");

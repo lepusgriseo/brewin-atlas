@@ -1,5 +1,5 @@
 import { App, Notice, PluginSettingTab, SettingDefinitionItem } from "obsidian";
-import { Defs, grouped, heading, note, settingRow } from "./settingDefs";
+import { Defs, grouped, heading, settingRow } from "./settingDefs";
 
 import { DEFAULT_CATEGORIES } from "./categories";
 import type BrewinAtlasPlugin from "./main";
@@ -104,7 +104,6 @@ export class BrewinAtlasSettingTab extends PluginSettingTab {
         sl
           .setLimits(1, 4, 1)
           .setValue(s.defaultHops)
-          .setDynamicTooltip()
           .onChange(async (v) => {
             s.defaultHops = v;
             await this.save();
@@ -115,7 +114,6 @@ export class BrewinAtlasSettingTab extends PluginSettingTab {
         sl
           .setLimits(2, 60, 1)
           .setValue(s.hubCutoff)
-          .setDynamicTooltip()
           .onChange(async (v) => {
             s.hubCutoff = v;
             await this.save();
@@ -276,28 +274,28 @@ export class BrewinAtlasSettingTab extends PluginSettingTab {
     defs.push(heading("Feed activity"));
 
     defs.push(settingRow("Recent window", "Days treated as 'lately' when working out what is moving.", (sr) => sr.addSlider((sl) =>
-        sl.setLimits(3, 30, 1).setValue(s.trends.recentDays).setDynamicTooltip().onChange(async (v) => {
+        sl.setLimits(3, 30, 1).setValue(s.trends.recentDays).onChange(async (v) => {
           s.trends.recentDays = v;
           await this.save();
         })
       )));
 
     defs.push(settingRow("Minimum to count as a trend", "Articles needed in the recent window before a rise is reported. Below two, every one-off appears.", (sr) => sr.addSlider((sl) =>
-        sl.setLimits(1, 5, 1).setValue(s.trends.minRecent).setDynamicTooltip().onChange(async (v) => {
+        sl.setLimits(1, 5, 1).setValue(s.trends.minRecent).onChange(async (v) => {
           s.trends.minRecent = v;
           await this.save();
         })
       )));
 
     defs.push(settingRow("Quiet after", "Days of silence before a watched subject is listed as quiet.", (sr) => sr.addSlider((sl) =>
-        sl.setLimits(3, 90, 1).setValue(s.quietAfterDays).setDynamicTooltip().onChange(async (v) => {
+        sl.setLimits(3, 90, 1).setValue(s.quietAfterDays).onChange(async (v) => {
           s.quietAfterDays = v;
           await this.save();
         })
       )));
 
     defs.push(settingRow("Briefing window", "How far back a copied briefing prompt asks Claude to look.", (sr) => sr.addSlider((sl) =>
-        sl.setLimits(3, 90, 1).setValue(s.briefingDays).setDynamicTooltip().onChange(async (v) => {
+        sl.setLimits(3, 90, 1).setValue(s.briefingDays).onChange(async (v) => {
           s.briefingDays = v;
           await this.save();
         })
@@ -306,7 +304,7 @@ export class BrewinAtlasSettingTab extends PluginSettingTab {
     defs.push(heading("Suggested connections"));
 
     defs.push(settingRow("Shared articles needed", "How often two subjects must appear together before the pair is proposed.", (sr) => sr.addSlider((sl) =>
-        sl.setLimits(2, 10, 1).setValue(s.cooccurrence.minShared).setDynamicTooltip().onChange(async (v) => {
+        sl.setLimits(2, 10, 1).setValue(s.cooccurrence.minShared).onChange(async (v) => {
           s.cooccurrence.minShared = v;
           await this.save();
         })
@@ -316,7 +314,6 @@ export class BrewinAtlasSettingTab extends PluginSettingTab {
         sl
           .setLimits(10, 100, 5)
           .setValue(Math.round(s.cooccurrence.maxUbiquity * 100))
-          .setDynamicTooltip()
           .onChange(async (v) => {
             s.cooccurrence.maxUbiquity = v / 100;
             await this.save();
@@ -350,14 +347,14 @@ export class BrewinAtlasSettingTab extends PluginSettingTab {
       )));
 
     defs.push(settingRow("Articles per topic", "Passed to the script as --max-articles.", (sr) => sr.addSlider((sl) =>
-        sl.setLimits(1, 50, 1).setValue(s.script.maxArticles).setDynamicTooltip().onChange(async (v) => {
+        sl.setLimits(1, 50, 1).setValue(s.script.maxArticles).onChange(async (v) => {
           s.script.maxArticles = v;
           await this.save();
         })
       )));
 
     defs.push(settingRow("Default range", "How many days back the Fetch-articles dialog opens on.", (sr) => sr.addSlider((sl) =>
-        sl.setLimits(1, 60, 1).setValue(s.script.defaultDays).setDynamicTooltip().onChange(async (v) => {
+        sl.setLimits(1, 60, 1).setValue(s.script.defaultDays).onChange(async (v) => {
           s.script.defaultDays = v;
           await this.save();
         })
@@ -401,7 +398,6 @@ export class BrewinAtlasSettingTab extends PluginSettingTab {
         sl
           .setLimits(2, 8, 1)
           .setValue(s.worldPath.maxHops)
-          .setDynamicTooltip()
           .onChange(async (v) => {
             s.worldPath.maxHops = v;
             await this.save();
@@ -412,7 +408,6 @@ export class BrewinAtlasSettingTab extends PluginSettingTab {
         sl
           .setLimits(1, 8, 1)
           .setValue(s.worldPath.maxPaths)
-          .setDynamicTooltip()
           .onChange(async (v) => {
             s.worldPath.maxPaths = v;
             await this.save();
@@ -456,7 +451,6 @@ export class BrewinAtlasSettingTab extends PluginSettingTab {
         sl
           .setLimits(5, 40, 1)
           .setValue(s.analytics.rows)
-          .setDynamicTooltip()
           .onChange(async (v) => {
             s.analytics.rows = v;
             await this.save();
@@ -489,7 +483,6 @@ export class BrewinAtlasSettingTab extends PluginSettingTab {
         sl
           .setLimits(2, 8, 1)
           .setValue(s.analytics.suggestMinShared)
-          .setDynamicTooltip()
           .onChange(async (v) => {
             s.analytics.suggestMinShared = v;
             await this.save();

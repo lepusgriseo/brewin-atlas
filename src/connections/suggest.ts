@@ -125,7 +125,7 @@ export function suggestLinks(
     const candidateParent = parentOf(graph, id);
     const sibling = sourceParent !== null && candidateParent === sourceParent;
     if (sibling) {
-      const parentTitle = graph.nodes.get(sourceParent as NodeId)?.title ?? "the same parent";
+      const parentTitle = graph.nodes.get(sourceParent)?.title ?? "the same parent";
       reasons.push({ kind: "sibling", parent: parentTitle });
     }
 

@@ -4,7 +4,7 @@
 // an excerpt would be blank almost every time. The popup is built from the fields instead, which
 // is where all the information in this folder actually lives.
 
-import { App, getIcon, Menu, Platform, TFile } from "obsidian";
+import { App, getIcon, Menu, TFile } from "obsidian";
 import * as L from "leaflet";
 
 import { categoryColour, categoryIcon, categoryLabel } from "./categories";

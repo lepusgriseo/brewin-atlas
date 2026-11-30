@@ -1,4 +1,4 @@
-import { Defs, heading, note, settingRow } from "../settingDefs";
+import { Defs, heading, settingRow } from "../settingDefs";
 import type { ConnectionsController } from "./controller";
 import { CONNECTIONS_DEFAULTS } from "./settings";
 
@@ -54,7 +54,6 @@ export class ConnectionsSettingsSection {
         sl
           .setLimits(2, 8, 1)
           .setValue(s.maxHops)
-          .setDynamicTooltip()
           .onChange(async (v) => {
             s.maxHops = v;
             await save();
@@ -65,7 +64,6 @@ export class ConnectionsSettingsSection {
         sl
           .setLimits(1, 10, 1)
           .setValue(s.maxPaths)
-          .setDynamicTooltip()
           .onChange(async (v) => {
             s.maxPaths = v;
             await save();
@@ -83,7 +81,6 @@ export class ConnectionsSettingsSection {
         sl
           .setLimits(4, 60, 1)
           .setValue(s.hubSoftDegree)
-          .setDynamicTooltip()
           .onChange(async (v) => {
             s.hubSoftDegree = v;
             await save();
@@ -94,7 +91,6 @@ export class ConnectionsSettingsSection {
         sl
           .setLimits(1, 4, 0.5)
           .setValue(s.hubExponent)
-          .setDynamicTooltip()
           .onChange(async (v) => {
             s.hubExponent = v;
             await save();
@@ -121,7 +117,6 @@ export class ConnectionsSettingsSection {
         sl
           .setLimits(2, 60, 1)
           .setValue(s.danglingHubThreshold)
-          .setDynamicTooltip()
           .onChange(async (v) => {
             s.danglingHubThreshold = v;
             await save();
@@ -139,7 +134,6 @@ export class ConnectionsSettingsSection {
         sl
           .setLimits(5, 150, 5)
           .setValue(s.tagHubThreshold)
-          .setDynamicTooltip()
           .onChange(async (v) => {
             s.tagHubThreshold = v;
             await save();
@@ -152,7 +146,6 @@ export class ConnectionsSettingsSection {
         sl
           .setLimits(3, 30, 1)
           .setValue(s.maxSuggestions)
-          .setDynamicTooltip()
           .onChange(async (v) => {
             s.maxSuggestions = v;
             await save();
@@ -163,7 +156,6 @@ export class ConnectionsSettingsSection {
         sl
           .setLimits(0.05, 0.6, 0.05)
           .setValue(s.minSuggestionScore)
-          .setDynamicTooltip()
           .onChange(async (v) => {
             s.minSuggestionScore = v;
             await save();
@@ -193,7 +185,6 @@ export class ConnectionsSettingsSection {
         sl
           .setLimits(0, 2, 0.1)
           .setValue(s.graphBoost)
-          .setDynamicTooltip()
           .onChange(async (v) => {
             s.graphBoost = v;
             await save();

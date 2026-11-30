@@ -40,7 +40,7 @@ export class HubLayer {
     this.group.clearLayers();
     if (hubs.length === 0) return;
 
-    const colour = getComputedStyle(document.body).getPropertyValue("--text-accent").trim() || "#7c8cf8";
+    const colour = getComputedStyle(activeDocument.body).getPropertyValue("--text-accent").trim() || "#7c8cf8";
     const strong = new Set(emphasised);
 
     for (const hub of hubs) {

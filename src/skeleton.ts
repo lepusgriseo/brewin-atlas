@@ -14,7 +14,7 @@ import worldTopology from "world-atlas/countries-50m.json";
 
 /** Resolve a theme variable to the literal colour a canvas needs. */
 function themeColour(name: string, fallback: string): string {
-  const value = getComputedStyle(document.body).getPropertyValue(name).trim();
+  const value = getComputedStyle(activeDocument.body).getPropertyValue(name).trim();
   return value || fallback;
 }
 
@@ -52,14 +52,14 @@ export class SkeletonLayer {
     // The renderer travels in the per-feature style rather than the layer options: Leaflet
     // accepts it either way, but only `PathOptions` declares it, and the typed route is the one
     // that keeps compiling. The *pane* has to be set on the layer as well as the renderer.
-    this.land = L.geoJSON(feature(topology, topology.objects.land) as GeoJSON.GeoJsonObject, {
+    this.land = L.geoJSON(feature(topology, topology.objects.land), {
       interactive: false,
       pane: SKELETON_PANE,
       style: () => this.landStyle(),
     }).addTo(map);
 
     this.borders = L.geoJSON(
-      feature(topology, topology.objects.countries) as GeoJSON.GeoJsonObject,
+      feature(topology, topology.objects.countries),
       {
         interactive: false,
         pane: SKELETON_PANE,

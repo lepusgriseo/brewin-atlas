@@ -426,7 +426,7 @@ export class AtlasMapView extends ItemView {
     if (mode === "home") this.renderHome();
     // Leaving `display:none` changes the map container's size; Leaflet needs telling explicitly
     // rather than waiting on the resize observer, so the tiles are correct on the very first frame.
-    if (mode === "map") requestAnimationFrame(() => this.map?.invalidateSize());
+    if (mode === "map") window.requestAnimationFrame(() => this.map?.invalidateSize());
   }
 
   private applyMode(): void {

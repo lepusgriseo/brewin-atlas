@@ -163,9 +163,9 @@ export class RelationsView extends ItemView {
     stage.tabIndex = 0;
     this.emptyEl = stage.createDiv({ cls: "brewin-atlas-relations-empty" });
 
-    this.svg = document.createElementNS(SVG_NS, "svg") as SVGSVGElement;
+    this.svg = activeDocument.createElementNS(SVG_NS, "svg");
     this.svg.addClass("brewin-atlas-relations-svg");
-    this.world = document.createElementNS(SVG_NS, "g") as SVGGElement;
+    this.world = activeDocument.createElementNS(SVG_NS, "g");
     this.svg.appendChild(this.world);
     stage.appendChild(this.svg);
     this.bindPanZoom(stage);
@@ -723,7 +723,7 @@ export class RelationsView extends ItemView {
 
   private bindKeyboard(stage: HTMLElement): void {
     stage.addEventListener("keydown", (e) => {
-      if (document.activeElement === this.searchInput) return; // let the input type normally
+      if (activeDocument.activeElement === this.searchInput) return; // let the input type normally
 
       if (e.key === "/") {
         e.preventDefault();
@@ -1156,7 +1156,7 @@ export class RelationsView extends ItemView {
       if (n.ring > 0 && !radiusByRing.has(n.ring)) radiusByRing.set(n.ring, Math.hypot(n.x, n.y));
     }
     for (const radius of radiusByRing.values()) {
-      const circle = document.createElementNS(SVG_NS, "circle");
+      const circle = activeDocument.createElementNS(SVG_NS, "circle");
       circle.setAttr("cx", "0");
       circle.setAttr("cy", "0");
       circle.setAttr("r", String(radius));
@@ -1194,7 +1194,7 @@ export class RelationsView extends ItemView {
       const y = box.minY - padding;
       const dimmed = this.hiddenFields.has(field);
 
-      const rect = document.createElementNS(SVG_NS, "rect");
+      const rect = activeDocument.createElementNS(SVG_NS, "rect");
       rect.setAttr("x", String(x));
       rect.setAttr("y", String(y));
       rect.setAttr("width", String(box.maxX - box.minX + padding * 2));
@@ -1205,7 +1205,7 @@ export class RelationsView extends ItemView {
       rect.style.stroke = colour;
       rect.style.fill = colour;
 
-      const titleEl = document.createElementNS(SVG_NS, "title");
+      const titleEl = activeDocument.createElementNS(SVG_NS, "title");
       titleEl.textContent = `${field} — click to collapse`;
       rect.appendChild(titleEl);
 
@@ -1217,7 +1217,7 @@ export class RelationsView extends ItemView {
 
       this.world!.appendChild(rect);
 
-      const label = document.createElementNS(SVG_NS, "text");
+      const label = activeDocument.createElementNS(SVG_NS, "text");
       label.textContent = field;
       label.setAttr("x", String(x + 10));
       label.setAttr("y", String(y + 16));
@@ -1238,7 +1238,7 @@ export class RelationsView extends ItemView {
     const a = byId.get(edge.from);
     const b = byId.get(edge.to);
     if (!a || !b) return;
-    const line = document.createElementNS(SVG_NS, "line");
+    const line = activeDocument.createElementNS(SVG_NS, "line");
     line.setAttr("x1", String(a.x));
     line.setAttr("y1", String(a.y));
     line.setAttr("x2", String(b.x));
@@ -1259,7 +1259,7 @@ export class RelationsView extends ItemView {
   }
 
   private drawNode(node: LayoutNode, knownOrder: string[], pathNodes: Set<NodeId> | null): void {
-    const g = document.createElementNS(SVG_NS, "g");
+    const g = activeDocument.createElementNS(SVG_NS, "g");
     g.addClass("brewin-atlas-relations-node");
     if (node.ring === 0 || node.endpoint) g.addClass("is-focus");
     if (isVirtual(node.id)) g.addClass("is-virtual");
@@ -1281,12 +1281,12 @@ export class RelationsView extends ItemView {
     // crowded ring can pack siblings closer together than that, and overlapping hit areas would
     // make mis-taps more likely, not less; every listener below is bound to the group, so this
     // widens what any of them respond to without duplicating a single handler.
-    const hit = document.createElementNS(SVG_NS, "circle");
+    const hit = activeDocument.createElementNS(SVG_NS, "circle");
     hit.setAttr("r", String(Math.max(radius, 12)));
     hit.addClass("brewin-atlas-relations-node-hit");
     g.appendChild(hit);
 
-    const circle = document.createElementNS(SVG_NS, "circle");
+    const circle = activeDocument.createElementNS(SVG_NS, "circle");
     circle.setAttr("r", String(radius));
     circle.addClass("brewin-atlas-relations-node-dot");
     // The focus keeps the theme accent colour regardless of field — it has none, being the
@@ -1294,7 +1294,7 @@ export class RelationsView extends ItemView {
     if (node.field) circle.style.stroke = colorForField(node.field, knownOrder);
     g.appendChild(circle);
 
-    const label = document.createElementNS(SVG_NS, "text");
+    const label = activeDocument.createElementNS(SVG_NS, "text");
     label.textContent = node.title;
     // `dy` in em rather than `dominant-baseline`, which some Electron/Chromium builds render
     // inconsistently for SVG text — this offset is the same everywhere and roughly centres the
@@ -1324,7 +1324,7 @@ export class RelationsView extends ItemView {
     // Australia's country note is "not real" in this graph's sense (it is not an atlas pin) but
     // is a perfectly real, openable file. Only a dangling link or a tag has no file behind it.
     const openable = !isVirtual(node.id);
-    const titleEl = document.createElementNS(SVG_NS, "title");
+    const titleEl = activeDocument.createElementNS(SVG_NS, "title");
     titleEl.textContent = openable
       ? `${node.title} — click to explore from here, right-click to open or see related notes`
       : `${node.title} — no note behind this; click to explore, right-click to see related notes`;

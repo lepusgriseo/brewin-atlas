@@ -43,7 +43,7 @@ export class PathModal extends Modal {
         .onClick(() => {
           if (!this.from || !this.to) return;
           this.close();
-          this.plugin.findPaths(this.from.path, this.to.path);
+          void this.plugin.findPaths(this.from.path, this.to.path);
         });
     });
   }

@@ -5,6 +5,7 @@ import { disambiguateTitles, pathSummary, pathTokens, reasonText, titleOf } from
 import { Bridge, neighbourCount, neighbourhoodOf } from "./neighbourhood";
 import type { ConnectionsController } from "./controller";
 import { GraphPath, NodeId, Suggestion } from "./types";
+import { runAsync } from "../runAsync";
 
 export const CONNECTIONS_VIEW_TYPE = "brewin-atlas-connections";
 /** The view type the standalone Brewin Links plugin used, so saved workspace layouts still open. */
@@ -368,7 +369,7 @@ export class ConnectionsView extends ItemView {
     if (this.plugin.settings.excludedHubNotes.length === 0 || this.searchedHubs) return;
     const actions = root.createDiv({ cls: "brewin-links-actions" });
     const btn = actions.createEl("button", { text: "Search again, including hub notes" });
-    btn.addEventListener("click", () => this.plugin.findPaths(from, to, true));
+    btn.addEventListener("click", () => runAsync(async () => this.plugin.findPaths(from, to, true)));
   }
 
   // ── Shared ─────────────────────────────────────────────────────────────────

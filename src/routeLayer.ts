@@ -50,7 +50,7 @@ interface Drawn {
   emphasis: Emphasis;
 }
 
-const isDark = () => document.body.classList.contains("theme-dark");
+const isDark = () => activeDocument.body.classList.contains("theme-dark");
 
 /** Above the tiles (200), under the spokes (400) and the pins (600). */
 const ROUTE_PANE = "brewin-atlas-routes";
@@ -113,7 +113,7 @@ export class RouteLayer {
         line.addTo(this.group);
         lines.push({ line, offshore });
       }
-      return { route, lines, emphasis: "normal" as Emphasis };
+      return { route, lines, emphasis: "normal" };
     });
   }
 

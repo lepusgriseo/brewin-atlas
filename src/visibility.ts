@@ -3,8 +3,8 @@
 
 /** Whether an element is laid out on screen — not in a background tab or a collapsed sidebar. */
 export function isShown(el: HTMLElement): boolean {
-  const shown = (el as HTMLElement & { isShown?: () => boolean }).isShown;
-  return typeof shown === "function" ? shown.call(el) : el.offsetParent !== null;
+  const withShown = el as HTMLElement & { isShown?: () => boolean };
+  return typeof withShown.isShown === "function" ? withShown.isShown() : el.offsetParent !== null;
 }
 
 /**
