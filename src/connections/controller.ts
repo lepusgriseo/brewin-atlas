@@ -108,17 +108,17 @@ export class ConnectionsController {
   private registerCommands(): void {
     const { host } = this;
     host.addCommand({
-      id: "brewin-atlas-connections-open",
+      id: "connections-open",
       name: "Open connections panel",
       callback: () => void this.activateConnections(),
     });
     host.addCommand({
-      id: "brewin-atlas-connections-find-path",
+      id: "connections-find-path",
       name: "Find path between two notes",
       callback: () => this.openPathModal(this.app.workspace.getActiveFile()?.path),
     });
     host.addCommand({
-      id: "brewin-atlas-connections-path-from-active",
+      id: "connections-path-from-active",
       name: "Find path from this note to…",
       checkCallback: (checking) => {
         const file = this.app.workspace.getActiveFile();
@@ -128,7 +128,7 @@ export class ConnectionsController {
       },
     });
     host.addCommand({
-      id: "brewin-atlas-connections-suggest",
+      id: "connections-suggest",
       name: "Suggest missing links for this note",
       checkCallback: (checking) => {
         const file = this.app.workspace.getActiveFile();
@@ -138,13 +138,13 @@ export class ConnectionsController {
       },
     });
     host.addCommand({
-      id: "brewin-atlas-connections-search",
+      id: "connections-search",
       name: "Connection-aware search",
       callback: () =>
         new ConnectionSearchModal(this.app, this, this.app.workspace.getActiveFile()?.path ?? null).open(),
     });
     host.addCommand({
-      id: "brewin-atlas-connections-rebuild-index",
+      id: "connections-rebuild-index",
       name: "Rebuild link and text index",
       callback: () => {
         this.graphStore.invalidate();

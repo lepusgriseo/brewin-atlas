@@ -115,15 +115,15 @@ export default class BrewinAtlasPlugin extends Plugin {
 
   private registerCommands(): void {
     this.addCommand({
-      id: "brewin-atlas-open",
+      id: "open",
       name: "Open atlas",
       callback: () => void this.activateView(),
     });
-    this.addCommand({ id: "brewin-atlas-home", name: "Open atlas home", callback: () => void this.openHome() });
-    this.addCommand({ id: "brewin-atlas-find", name: "Find a place or topic…", callback: () => this.openSearch() });
-    this.addCommand({ id: "brewin-atlas-add-place", name: "Add a place on the map", callback: () => void this.addPlace() });
+    this.addCommand({ id: "home", name: "Open atlas home", callback: () => void this.openHome() });
+    this.addCommand({ id: "find", name: "Find a place or topic…", callback: () => this.openSearch() });
+    this.addCommand({ id: "add-place", name: "Add a place on the map", callback: () => void this.addPlace() });
     this.addCommand({
-      id: "brewin-atlas-show-active",
+      id: "show-active",
       name: "Show active note on the map",
       checkCallback: (checking) => {
         const file = this.app.workspace.getActiveFile();
@@ -135,17 +135,17 @@ export default class BrewinAtlasPlugin extends Plugin {
       },
     });
     this.addCommand({
-      id: "brewin-atlas-health",
+      id: "health",
       name: "Show atlas health report",
       callback: () => this.showHealthReport(),
     });
     this.addCommand({
-      id: "brewin-atlas-relations-open",
+      id: "relations-open",
       name: "Open relations",
       callback: () => void this.activateRelationsView(),
     });
     this.addCommand({
-      id: "brewin-atlas-relations-show-active",
+      id: "relations-show-active",
       name: "Show relations for the active note",
       checkCallback: (checking) => {
         const path = this.app.workspace.getActiveFile()?.path;
@@ -159,12 +159,12 @@ export default class BrewinAtlasPlugin extends Plugin {
       },
     });
     this.addCommand({
-      id: "brewin-atlas-intel-open",
+      id: "intel-open",
       name: "Open analytics",
       callback: () => void this.activateAnalyticsView(),
     });
     this.addCommand({
-      id: "brewin-atlas-intel-capture",
+      id: "intel-capture",
       name: "Add article from URL",
       callback: () => new CaptureUrlModal(this.app, (url) => void this.captureUrl(url)).open(),
     });
