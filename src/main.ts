@@ -23,12 +23,18 @@ import { LinkGraph, NodeId } from "./types";
 import { CaptureUrlModal, captureUrl } from "./urlCapture";
 import { inScope, scopeFolders } from "./scope";
 import { isShown } from "./visibility";
-import { SearchModal } from "./searchModal";
-import { searchItems } from "./search";
+import { OfflineModal } from "./areaSaver";
+import { MapViewModal, SearchModal } from "./searchModal";
+import { FindIndex, FindItem, FindKind, remember } from "./search";
 import { categoryLabel } from "./categories";
-import { Coord } from "./types";
+import { Coord, Pin } from "./types";
 import { buildWorldEngineGraph, toAtlasGraph } from "./worldGraph";
 import { notesInAll } from "./notesIn";
+import { Digest, PlaceNames, addDays, buildDigest, digestName, digestNote, weekStart, weeksWithNews } from "./digest";
+import { countLinks, pinsLinking } from "./pinLinks";
+import { GuideModal } from "./guide";
+import { TileStore } from "./tileStore";
+import { SavedArea } from "./tiles";
 
 export default class BrewinAtlasPlugin extends Plugin {
   settings!: BrewinAtlasSettings;
@@ -38,8 +44,15 @@ export default class BrewinAtlasPlugin extends Plugin {
   feedStore!: FeedStore;
   /** The whole-vault link finder, folded in from the Brewin Links plugin. */
   connections!: ConnectionsController;
+  /** The map tiles kept on this device. */
+  tiles = new TileStore(
+    () => this.settings.tileCacheMb * 1_000_000,
+    () => this.savedAreas()
+  );
   /** The world graph in both shapes: Atlas's for drawing, the engine's for weighted routes. */
   private graphCache: { atlas: LinkGraph; engine: EngineGraph } | null = null;
+  /** The headline names of the pins, for the digest: kept until the pins change. */
+  private placeNames: { pins: Pin[]; names: PlaceNames } | null = null;
   private entityPaths: Map<string, string> | null = null;
   private worldNotes_: number | null = null;
   private routeCache = new Map<string, Promise<Route[]>>();
@@ -107,10 +120,15 @@ export default class BrewinAtlasPlugin extends Plugin {
     this.registerEvent(this.app.workspace.on("layout-change", () => this.renderStaleViews()));
 
     this.app.workspace.onLayoutReady(() => window.setTimeout(() => this.offerToRetireLegacyPlugins(), 4000));
+    // Once, and only after the opening rush: reading the pins' names is work a starting phone does not need.
+    if (this.settings.digestAuto) {
+      this.app.workspace.onLayoutReady(() => this.register(clearing(window.setTimeout(() => void this.autoDigest(), 60_000))));
+    }
   }
 
   onunload(): void {
     // Leaves are cleaned up by Obsidian; AtlasMapView.onClose tears down the Leaflet map.
+    void this.tiles.close();
   }
 
   private registerCommands(): void {
@@ -120,16 +138,46 @@ export default class BrewinAtlasPlugin extends Plugin {
       callback: () => void this.activateView(),
     });
     this.addCommand({ id: "home", name: "Open atlas home", callback: () => void this.openHome() });
-    this.addCommand({ id: "find", name: "Find a place or topic…", callback: () => this.openSearch() });
+    this.addCommand({ id: "find", name: "Search places, companies and articles…", callback: () => this.openSearch() });
+    this.addCommand({ id: "guide", name: "What each view is for", callback: () => this.openGuide() });
     this.addCommand({ id: "add-place", name: "Add a place on the map", callback: () => void this.addPlace() });
+    this.addCommand({
+      id: "map-view-open",
+      name: "Open a saved map view…",
+      checkCallback: (checking) => {
+        if (this.settings.mapViews.length === 0) return false;
+        if (!checking) {
+          new MapViewModal(this.app, this.settings.mapViews.map((v) => v.name), (name) => void this.openMapView(name)).open();
+        }
+        return true;
+      },
+    });
+    this.addCommand({
+      id: "map-view-save",
+      name: "Save this map view…",
+      checkCallback: (checking) => {
+        const view = this.app.workspace.getActiveViewOfType(AtlasMapView);
+        if (!view) return false;
+        if (!checking) view.saveCurrentView();
+        return true;
+      },
+    });
+    this.addCommand({
+      id: "offline",
+      name: "The map offline: what is kept on this device",
+      callback: () => {
+        const view = this.app.workspace.getActiveViewOfType(AtlasMapView);
+        new OfflineModal(this.app, this, view?.onScreen() ?? null).open();
+      },
+    });
     this.addCommand({
       id: "show-active",
       name: "Show active note on the map",
       checkCallback: (checking) => {
         const file = this.app.workspace.getActiveFile();
         if (!file) return false;
-        const pinned = this.store.snapshot().pins.some((p) => p.path === file.path);
-        if (!pinned) return false;
+        // Asked every time the command palette opens, so it reads the one note rather than building the map.
+        if (this.app.metadataCache.getFileCache(file)?.frontmatter?.[this.settings.locationField] == null) return false;
         if (!checking) void this.showOnMap(file.path);
         return true;
       },
@@ -162,6 +210,15 @@ export default class BrewinAtlasPlugin extends Plugin {
       id: "intel-open",
       name: "Open analytics",
       callback: () => void this.activateAnalyticsView(),
+    });
+    this.addCommand({
+      id: "feed-digest",
+      name: "Feed digest: the latest week as a note",
+      callback: () => {
+        const weeks = weeksWithNews(this.feedStore.snapshot().articles, isoDate(new Date()) ?? "1970-01-01");
+        if (weeks.length === 0) new Notice("No articles in the feed yet.");
+        else void this.openDigest(weeks[0]);
+      },
     });
     this.addCommand({
       id: "intel-capture",
@@ -270,11 +327,17 @@ export default class BrewinAtlasPlugin extends Plugin {
   private queueRefresh(): void {
     if (this.refreshQueued) return;
     this.refreshQueued = true;
-    window.setTimeout(() => {
+    const run = () => {
+      // A rebuild under way finishes first: starting it over for every note Obsidian indexes, it would never end.
+      if (this.store.isPreparing()) {
+        window.setTimeout(run, 250);
+        return;
+      }
       this.refreshQueued = false;
       this.dropCaches();
       this.refreshViews();
-    }, Math.max(250, 3 * this.store.lastBuildMs));
+    };
+    window.setTimeout(run, Math.max(250, 3 * this.store.lastBuildMs));
   }
 
   /**
@@ -315,14 +378,102 @@ export default class BrewinAtlasPlugin extends Plugin {
     view?.showHome();
   }
 
-  /** Every place and every other world note, for "Find a place or topic". */
-  openSearch(): void {
-    const s = this.settings;
-    const items = searchItems(this.store.snapshot().pins, this.graph(), (id) => categoryLabel(id, s.categories));
-    new SearchModal(this.app, items, (item) => {
-      if (item.kind === "place") void this.revealPlace(item.id);
-      else void this.showRelationsFor(item.id);
+  async openMapView(name: string): Promise<void> {
+    const view = await this.activateView();
+    view?.openSavedView(name);
+  }
+
+  /** What each of the five views is for. */
+  openGuide(): void {
+    new GuideModal(this.app, this.store.snapshot().pins.length, {
+      onAddPlace: () => void this.addPlace(),
+      onSearch: () => this.openSearch(),
+      onMap: () => void this.openMap(),
+      onRelations: () => void this.activateRelationsView(),
+      onConnections: () => void this.connections.activateConnections(),
+      onAnalytics: () => void this.activateAnalyticsView(),
     }).open();
+  }
+
+  private async openMap(): Promise<void> {
+    const view = await this.activateView();
+    view?.showMap();
+  }
+
+  // ── The search box ───────────────────────────────────────────────────────
+
+  private static readonly RECENT_KEY = "brewin-atlas-recent-finds";
+
+  /** Everything the search box looks through. Built when it opens and let go when it closes: it holds every name. */
+  private findItems(): FindItem[] {
+    const s = this.settings;
+    const out: FindItem[] = [];
+    const seen = new Set<string>();
+    for (const pin of this.store.snapshot().pins) {
+      seen.add(pin.path);
+      const where = pin.fields.get("Country")?.[0]?.label;
+      const label = categoryLabel(pin.category, s.categories);
+      out.push({ kind: "place", path: pin.path, title: pin.title, detail: where ? `${label} · ${where}` : label });
+    }
+    const add = (file: TFile, kind: FindKind) => {
+      if (seen.has(file.path)) return;
+      seen.add(file.path);
+      const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
+      const aliases = [fm?.aliases].flat().filter((a): a is string => typeof a === "string");
+      const item: FindItem = { kind, path: file.path, title: file.basename, detail: file.parent?.name ?? "" };
+      if (aliases.length > 0) item.aliases = aliases;
+      if (kind === "article") {
+        if (typeof fm?.title === "string" && fm.title.trim()) item.title = fm.title;
+        item.detail = isoDate(fm?.published ?? fm?.retrieved) ?? item.detail;
+      }
+      out.push(item);
+    };
+    for (const file of notesInAll(this.app, [s.feedFolder])) add(file, "article");
+    const companies = [...s.entityFolders, ...s.entitySources.filter((e) => e.kind === "organisation").map((e) => e.folder)];
+    for (const file of notesInAll(this.app, companies)) add(file, "company");
+    for (const file of notesInAll(this.app, s.worldFolders)) add(file, "topic");
+    return out;
+  }
+
+  openSearch(): void {
+    const { pins } = this.store.snapshot();
+    const items = this.findItems();
+    const byPath = new Map<string, FindItem>();
+    const recent = this.recentFinds();
+    for (const i of items) if (recent.includes(i.path)) byPath.set(i.path, i);
+    const note = (item: FindItem, act: () => void) => {
+      this.app.saveLocalStorage(BrewinAtlasPlugin.RECENT_KEY, remember(this.recentFinds(), item.path));
+      act();
+    };
+    // Counted once, the first time a company is found.
+    let naming: Map<string, number> | null = null;
+    new SearchModal(this.app, new FindIndex(items), recent.map((p) => byPath.get(p)).filter((i): i is FindItem => !!i), {
+      onChoose: (item) => note(item, () => {
+        if (item.kind === "place") void this.revealPlace(item.path);
+        else if (item.kind === "article") this.openPath(item.path);
+        else void this.showRelationsFor(item.path);
+      }),
+      onOpen: (item) => note(item, () => this.openPath(item.path)),
+      onShowAll: (query, paths) => {
+        const wanted = new Set(paths);
+        void this.showOnlyOnMap(query, pins.filter((p) => wanted.has(p.path)));
+      },
+      placesOf: (item) => {
+        naming ??= countLinks(pins);
+        return naming.get(item.path) ?? 0;
+      },
+      onShowPlacesOf: (item) => note(item, () => void this.showOnlyOnMap(item.title, pinsLinking(pins, item.path))),
+    }).open();
+  }
+
+  private recentFinds(): string[] {
+    const saved: unknown = this.app.loadLocalStorage(BrewinAtlasPlugin.RECENT_KEY);
+    return Array.isArray(saved) ? saved.filter((p): p is string => typeof p === "string") : [];
+  }
+
+  private openPath(path: string): void {
+    const file = this.app.vault.getAbstractFileByPath(path);
+    if (file instanceof TFile) void this.app.workspace.getLeaf(false).openFile(file);
   }
 
   /** Fly to a place and open its card, clearing filters first if they would hide it. */
@@ -362,6 +513,19 @@ export default class BrewinAtlasPlugin extends Plugin {
     } catch {
       /* private storage unavailable: the map simply opens at the world view next time */
     }
+  }
+
+  // ── Areas saved on this device ───────────────────────────────────────────
+
+  private static readonly AREAS_KEY = "brewin-atlas-areas";
+
+  savedAreas(): SavedArea[] {
+    const v: unknown = this.app.loadLocalStorage(BrewinAtlasPlugin.AREAS_KEY);
+    return Array.isArray(v) ? (v as SavedArea[]).filter((a) => a && typeof a.name === "string" && typeof a.server === "string" && a.area) : [];
+  }
+
+  setSavedAreas(areas: SavedArea[]): void {
+    this.app.saveLocalStorage(BrewinAtlasPlugin.AREAS_KEY, areas);
   }
 
   // ── The plugins Atlas replaced ───────────────────────────────────────────
@@ -466,6 +630,61 @@ export default class BrewinAtlasPlugin extends Plugin {
     return this.entityPaths.get(key) ?? null;
   }
 
+  // ── The weekly digest ────────────────────────────────────────────────────
+
+  /** A week of the feed: its articles by topic, and the places on the map they mention. */
+  digest(start: string): Digest {
+    const { articles, entities } = this.feedStore.snapshot();
+    const { pins } = this.store.snapshot();
+    if (this.placeNames?.pins !== pins) this.placeNames = { pins, names: new PlaceNames(pins) };
+    const kinds = new Map(entities.map((e) => [e.path, e.kind]));
+    return buildDigest(start, { articles, pins, names: this.placeNames.names, kindOf: (p) => (p ? kinds.get(p) ?? null : null) });
+  }
+
+  digestPath(start: string): string {
+    const folder = this.settings.digestFolder.trim() || `${this.settings.feedFolder}/Digests`;
+    return normalizePath(`${folder}/${digestName(start)}.md`);
+  }
+
+  /** Write a week's digest as a note, or return the one already there. Never rewrites: it may have been added to. */
+  async writeDigest(start: string): Promise<{ file: TFile; made: boolean } | null> {
+    const path = this.digestPath(start);
+    const there = this.app.vault.getAbstractFileByPath(path);
+    if (there instanceof TFile) return { file: there, made: false };
+    const digest = this.digest(start);
+    if (digest.total === 0) return null;
+    const folder = path.slice(0, path.lastIndexOf("/"));
+    if (folder && !this.app.vault.getAbstractFileByPath(folder)) await this.app.vault.createFolder(folder);
+    return { file: await this.app.vault.create(path, digestNote(digest)), made: true };
+  }
+
+  async openDigest(start: string): Promise<void> {
+    try {
+      const got = await this.writeDigest(start);
+      if (!got) new Notice("No articles in the feed that week.");
+      else await this.app.workspace.getLeaf(false).openFile(got.file);
+    } catch (err) {
+      new Notice(`Brewin Atlas: could not write the digest — ${String(err)}`);
+    }
+  }
+
+  /** Last week's digest, written on its own once the vault has been read. Says so, with nothing to dismiss. */
+  private async autoDigest(): Promise<void> {
+    if (!this.settings.digestAuto) return;
+    const lastWeek = addDays(weekStart(isoDate(new Date()) ?? "1970-01-01"), -7);
+    try {
+      const got = await this.writeDigest(lastWeek);
+      if (got?.made) new Notice(`Last week's feed digest is in ${got.file.path}`);
+    } catch {
+      /* tried again next time Obsidian opens */
+    }
+  }
+
+  async showOnlyOnMap(label: string, pins: Pin[]): Promise<void> {
+    const view = await this.activateView();
+    view?.showOnly(label, pins);
+  }
+
   async captureUrl(url: string): Promise<void> {
     const today = isoDate(new Date()) ?? "1970-01-01";
     const file = await captureUrl(this.app, this.settings, this.feedStore.entityIndex(), url, today);
@@ -553,6 +772,11 @@ export default class BrewinAtlasPlugin extends Plugin {
   async saveSettings(): Promise<void> {
     await this.saveData(this.settings);
   }
+}
+
+/** What to run on unload to stop a timeout that has not fired. */
+function clearing(timer: number): () => void {
+  return () => window.clearTimeout(timer);
 }
 
 /** Obsidian's plugin manager, which is not in the public API but has been stable for years. */

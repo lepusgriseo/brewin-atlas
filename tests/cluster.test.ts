@@ -102,3 +102,21 @@ test("the drawn area is the view and half again, and a pan inside it needs no re
   assert.equal(coversView(drawn, { south: 50.5, west: 1, north: 52.5, east: 5 }), false);
   assert.equal(coversView({ south: -80, west: -200, north: 80, east: 200 }, { south: 0, west: 170, north: 10, east: 190 }), true);
 });
+
+test("a view takes whole cells, so clusters are the same however the map has panned", () => {
+  const spread = Array.from({ length: 900 }, (_, i) => ({ lat: -60 + (i % 30) * 4.1, lon: -175 + Math.floor(i / 30) * 11.7 + (i % 3) }));
+  const all = new Map(clusterBy(spread, id, 3, 44).map((c) => [c.key, c.members.length]));
+  for (const view of [{ south: 10, west: -20, north: 50, east: 30 }, { south: -30, west: 150, north: 30, east: 215 }, { south: -80, west: -300, north: 80, east: 300 }]) {
+    const some = clusterBy(spread, id, 3, 44, view);
+    for (const c of some) assert.equal(c.members.length, all.get(c.key));
+    const got = new Set(some.flatMap((c) => c.members));
+    for (const p of spread) if (inView(p, view)) assert.ok(got.has(p), JSON.stringify(p));
+  }
+});
+
+test("the pin to keep is gathered wherever the view is", () => {
+  const list = [{ lat: 50, lon: 0 }, { lat: -30, lon: 120 }];
+  const view = { south: 40, west: -10, north: 60, east: 10 };
+  assert.equal(clusterBy(list, id, 5, 44, view).length, 1);
+  assert.equal(clusterBy(list, id, 5, 44, view, list[1]).length, 2);
+});

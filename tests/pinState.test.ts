@@ -50,3 +50,7 @@ test("a chokepoint's card shows its traffic and the oil through it", () => {
     ["Oil", "20.7 million barrels a day"],
   ]);
 });
+
+test("a year on a card has no thousands comma", () => {
+  assert.deepEqual(cardDetails({ Opened: 1971, Closed: 2004, MW: 1200 }), [["Capacity", "1,200 MW"], ["Opened", "1971"], ["Closed", "2004"]]);
+});

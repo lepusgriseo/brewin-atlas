@@ -6,9 +6,16 @@ whole-vault link finder, and an analytics pane that reports what the vault is mi
 
 ## What it does
 
-**Home.** One ribbon icon opens Atlas's home screen, the launcher: a search over every place and
-topic (a place flies the map to it, anything else opens in Relations), tiles for Map, Relations,
-Analytics and Connections, and the numbers — what is mapped, where, and what is tracked.
+**Home.** One ribbon icon opens Atlas's home screen, the launcher: the search box, tiles for Map,
+Relations, Analytics and Connections, your saved map views, and the numbers — what is mapped, where,
+and what is tracked. On a new install it also has a short guide to the five views; *What each view is
+for* brings it back.
+
+**Search.** One box for places, companies, articles and every other note. Accents, aliases and a dropped
+letter are forgiven, and a place's kind and country count, so "port netherlands" works. Keep to one kind
+with the chips (or Tab). A place flies the map to it, an article opens, and anything else opens in
+Relations; Ctrl or Cmd with Enter opens the note instead. *Show all on the map* draws every place found,
+and a company's pin button draws the places that name it.
 
 **Map.** Any note with a `location:` field is a pin. Pins are grouped into categories — each with a
 tag, a folder, a [Lucide](https://lucide.dev) icon and a colour — clustered at low zoom, drawn only
@@ -24,6 +31,20 @@ Pins cannot be dragged — a pan that clipped one used to rewrite its note — s
 category's icon in its head, since past a couple of dozen categories colour alone cannot tell them
 apart. Tiles come from OpenStreetMap by default, or it draws a vector skeleton with no tiles at all.
 A health panel lists places with no coordinates, unreadable coordinates or nothing linking to them.
+
+**Layers.** The panel's *Layers* tab has a switch, a count and the mark drawn on the map for every kind of
+pin and route, in families (energy, internet, transport and so on) that switch together; *What the marks
+mean* explains the rest. *Filters* narrows what is drawn by country, owner or any other property.
+
+**Saved views.** The bookmark button keeps the layers, filters and area on screen under a name. A view is
+then one tap away on the map, on the home screen or from the command palette.
+
+**The time slider.** The clock button shows the map in any year: what was standing then, or what opened
+that year, from the dates in your notes (`Opened:`, `Closed:` and others; you choose which). Play runs it
+forwards.
+
+**Offline.** The map you have looked at stays on the device and shows without a connection. If your tile
+server allows it (your own does; OpenStreetMap's doesn't), *The map offline…* saves a whole area.
 
 **Cable routes.** Submarine cables are drawn as lines under the pins, from a GeoJSON route file in
 the vault (one feature per cable, naming its note in `properties.note`), each in its own colour and
@@ -54,6 +75,11 @@ coverage (links pointing at notes nobody wrote, how much of a field is filled in
 notes), suggested links by neighbourhood overlap, and a news pane over the article feed. Folded in
 from the separate Brewin Intel plugin at 1.1.0.
 
+**The weekly digest.** The news pane opens on a week of the feed: its articles by topic, each with the places
+it mentions, which open on the map. A place counts if the article's entity field links it, or if its
+headline has the place's name (of two words or more). *Save as a note* keeps the week, and a setting writes
+last week's when Obsidian opens.
+
 Two lessons are baked in. Isolation and clustering are measured **ignoring `up:`**, because with the
 hierarchy counted the vault is one island and every cluster is a folder — the answers become
 tautologies. And link suggestions are ranked by **cosine overlap of neighbourhoods**, not shared
@@ -81,7 +107,7 @@ count: raw counts answer "Crude oil ↔ Natural gas, 98 shared", which is true a
 ## Views, commands, settings
 
 Four views — map (with its home screen), relations, connections, analytics — behind one `map` ribbon
-icon that opens the home screen. Commands open each view, find a place or topic, add a place, show
+icon that opens the home screen. Commands open each view, search, open or save a map view, add a place, show
 the active note on the map or in the relations graph, run the health check, and capture an article —
 so any of them can sit on the phone toolbar.
 
@@ -90,16 +116,20 @@ views, and only views on screen redraw; one in a background tab or a closed draw
 next appears. On a phone the Connections text index is built the first time it is needed rather
 than at every start. The map remembers where it was left per device, in local storage.
 
-**Start with no pins** (Map settings) opens the map empty: pins are drawn once a kind, a country or a
-focus is chosen in the filter panel, whose header then offers **Show all pins** for the session. On a
+**Large vaults.** Notes are read in the background a few milliseconds at a time, so the home screen appears
+at once (with last time's figures) and typing goes on while a map of a quarter of a million pins is built.
+Switch a whole family of layers off in settings and none of its notes becomes a pin.
+
+**Start with no pins** (Map settings) opens the map empty: pins are drawn once a layer, a country or a
+focus is chosen in the panel, whose header then offers **Show all pins** for the session. On a
 vault of a quarter of a million pins it skips grouping and drawing them all on every open, and
 panning stays instant. Pins carry their frontmatter and build their card's facts when the card
 opens; notes resolve their links only when the graph or the health check reads them; facet counts
 are reused while neither the pins nor the selection change.
 
-Settings cover the atlas and pin folders, the coordinate field, the category list, facet fields,
-tiles, clustering, the graph's hub penalties and excluded hub notes, the path search, and the
-analytics thresholds.
+Settings are pages: *General* (notes, map, filters, connections on the map), *Layers* (a switch for each
+family, with its route files) and *Features* (the time slider, saved views, offline, news, relations,
+analytics and the connections pane).
 
 > **The data.json trap.** A saved copy of a list in `data.json` shadows the code's defaults: two
 > categories added in a later version rendered grey for weeks because `data.json` still held the
@@ -115,8 +145,10 @@ Brewin Atlas goes online for three things, and only these:
 
 - **Map tiles.** With tiles switched on (the default), the map downloads raster tiles from the tile
   server in settings, OpenStreetMap's by default, through Obsidian's `requestUrl` with an identifying
-  User-Agent as OpenStreetMap's tile policy asks. Tiles already shown are kept in memory; nothing is
-  fetched ahead of what you look at. Switch tiles off and the map draws its built-in world outline
+  User-Agent as OpenStreetMap's tile policy asks. Tiles you have seen are kept on the device, in the
+  app's own storage (100 MB unless you change it), and asked for again only when the server says they may
+  have changed. Nothing is fetched ahead of what you look at, unless you save an area, which is possible
+  only with a tile server you have said allows it and never with OpenStreetMap's. Switch tiles off and the map draws its built-in world outline
   (Natural Earth, bundled in the plugin) with no network at all.
 - **Capturing an article.** *Add article from URL* downloads the one page you paste, to stub a note
   from it.
@@ -131,8 +163,8 @@ Nothing else leaves your device: no accounts, no telemetry.
 
 The map, the feed and the analytics read only the folders in settings, by walking them. The link
 finder (*Connections*) and its search cover the whole vault apart from the excluded folders, because
-finding a path between any two notes needs every note's links. Atlas writes only notes you create or
-move with it. Nothing leaves your device beyond what *Network use* lists.
+finding a path between any two notes needs every note's links. Atlas writes only the notes you create, move or link with it,
+and the weekly digest if you save one. Nothing leaves your device beyond what *Network use* lists.
 
 ## Installing
 

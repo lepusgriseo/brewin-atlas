@@ -1,6 +1,6 @@
 {
   "name": "brewin-atlas",
-  "version": "1.14.3",
+  "version": "1.15.0",
   "description": "First-party map, relations graph and world dashboard for Obsidian",
   "main": "main.js",
   "type": "module",

@@ -13,6 +13,7 @@ import { MissingTarget, NoteRecord, fieldFill, missingTargets, staleNotes, thinN
 import { briefingPrompt, connectionPrompt, existingFor, subjectsFrom } from "./briefing";
 import { coOccurring } from "./cooccurrence";
 import { isoDate, relativeDays } from "./dates";
+import { Digest, articleDay, pinsNaming, weekLabel, weekStart, weeksWithNews } from "./digest";
 import { neverCovered, quietWatches } from "./gaps";
 import type BrewinAtlasPlugin from "./main";
 import { whenShown } from "./visibility";
@@ -123,6 +124,7 @@ export class AnalyticsView extends ItemView {
     const today = this.today();
 
     this.renderHeader(root, snap.articles, today);
+    this.renderDigest(root, snap.articles, today);
     this.renderExplore(root);
     this.renderMovers(root, snap.articles, today);
     this.renderQuiet(root, snap.entities, snap.articles, today);
@@ -484,6 +486,94 @@ export class AnalyticsView extends ItemView {
           ? "Nothing in the feed yet"
           : `${articles.length} ${articles.length === 1 ? "article" : "articles"} on file, ${week} this week`,
     });
+  }
+
+  /** The week on show: the newest with articles, until another is picked. */
+  private digestWeek: string | null = null;
+  private digestCache: { articles: Article[]; start: string; digest: Digest } | null = null;
+
+  /** A week of the feed by topic, each article with the places it mentions. */
+  private renderDigest(root: HTMLElement, articles: Article[], today: string): void {
+    const weeks = weeksWithNews(articles, today);
+    if (weeks.length === 0) return;
+    const start = this.digestWeek && weeks.includes(this.digestWeek) ? this.digestWeek : weeks[0];
+    if (this.digestCache?.articles !== articles || this.digestCache.start !== start) {
+      this.digestCache = { articles, start, digest: this.plugin.digest(start) };
+    }
+    const { digest } = this.digestCache;
+    const { pins } = this.plugin.store.snapshot();
+    const body = this.section(root, start === weekStart(today) ? "This week" : "The week in the feed");
+
+    const nav = body.createDiv({ cls: "brewin-atlas-digest-nav" });
+    const step = (icon: string, label: string, to: string | undefined) => {
+      const b = nav.createEl("button", { cls: "clickable-icon brewin-atlas-digest-step" });
+      setIcon(b, icon);
+      b.setAttr("aria-label", label);
+      b.disabled = to === undefined;
+      b.addEventListener("click", () => {
+        this.digestWeek = to ?? null;
+        this.render();
+      });
+    };
+    const at = weeks.indexOf(start);
+    step("chevron-left", "The week with articles before this", weeks[at + 1]);
+    const read = nav.createDiv({ cls: "brewin-atlas-digest-week" });
+    read.createDiv({ cls: "brewin-atlas-digest-dates", text: weekLabel(start) });
+    const count = `${digest.total} ${digest.total === 1 ? "article" : "articles"}`;
+    read.createDiv({ cls: "brewin-atlas-digest-count", text: digest.previous > 0 ? `${count}, ${digest.previous} the week before` : count });
+    step("chevron-right", "The week with articles after this", weeks[at - 1]);
+
+    const buttons = body.createDiv({ cls: "brewin-atlas-intel-buttons" });
+    const button = (icon: string, text: string, onClick: () => void) => {
+      const b = buttons.createEl("button", { cls: "brewin-atlas-intel-big-button" });
+      setIcon(b.createSpan({ cls: "brewin-atlas-intel-button-icon" }), icon);
+      b.createSpan({ text });
+      b.addEventListener("click", onClick);
+    };
+    const inNews = new Set(digest.places.map((p) => p.path));
+    const label = `In the news, ${weekLabel(start)}`;
+    if (inNews.size > 0) {
+      const text = inNews.size === 1 ? "Show the place mentioned" : `Show the ${inNews.size} places mentioned`;
+      button("map", text, () => void this.plugin.showOnlyOnMap(label, pins.filter((p) => inNews.has(p.path))));
+    }
+    const written = this.app.vault.getAbstractFileByPath(this.plugin.digestPath(start)) !== null;
+    button("file-text", written ? "Open its note" : "Save as a note", () => runAsync(() => this.plugin.openDigest(start)));
+
+    for (const topic of digest.topics) {
+      const box = body.createDiv({ cls: "brewin-atlas-digest-topic" });
+      const head = box.createDiv({ cls: "brewin-atlas-digest-topic-head" });
+      head.createSpan({ text: topic.name });
+      head.createSpan({ cls: "brewin-atlas-digest-topic-count", text: String(topic.items.length) });
+      for (const item of topic.items) {
+        const row = box.createDiv({ cls: "brewin-atlas-digest-item" });
+        this.noteLink(row, item.article.title, item.article.path, "brewin-atlas-intel-article-title");
+        const day = articleDay(item.article);
+        const meta = [item.article.source, day ? relativeDays(day, today) : null].filter(Boolean).join(" · ");
+        if (meta) row.createDiv({ cls: "brewin-atlas-digest-meta", text: meta });
+        if (item.places.length === 0) continue;
+        const chips = row.createDiv({ cls: "brewin-atlas-digest-places" });
+        for (const place of item.places) {
+          const chip = chips.createEl("button", { cls: "brewin-atlas-digest-place" });
+          setIcon(chip.createSpan({ cls: "brewin-atlas-digest-place-icon" }), "map-pin");
+          chip.createSpan({ text: place.title });
+          chip.setAttr("aria-label", `Show ${place.title} on the map`);
+          chip.addEventListener("click", () => void this.plugin.revealPlace(place.path));
+        }
+      }
+    }
+
+    if (digest.subjects.length > 0) {
+      const box = body.createDiv({ cls: "brewin-atlas-digest-topic" });
+      box.createDiv({ cls: "brewin-atlas-digest-topic-head", text: "On the map, for what these are about" });
+      const chips = box.createDiv({ cls: "brewin-atlas-digest-places" });
+      for (const x of digest.subjects.slice(0, 12)) {
+        const chip = chips.createEl("button", { cls: "brewin-atlas-digest-place" });
+        chip.createSpan({ text: x.label });
+        chip.createSpan({ cls: "brewin-atlas-digest-topic-count", text: x.pins.toLocaleString("en-GB") });
+        chip.setAttr("aria-label", `Show the ${x.pins} places that name ${x.label}`);
+        chip.addEventListener("click", () => void this.plugin.showOnlyOnMap(x.label, pinsNaming(pins, x.key)));
+      }
+    }
   }
 
   private renderExplore(root: HTMLElement): void {

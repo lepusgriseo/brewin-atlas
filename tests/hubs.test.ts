@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { buildHubs, connectionsToDraw, hubsOf, spokeCount } from "../src/hubs";
+import { buildHubs, connectionsToDraw, hubsOf, hubsOfPin, spokeCount } from "../src/hubs";
 import { LinkValue, Pin } from "../src/types";
 
 function pin(title: string, lat: number, lon: number, fields: Record<string, string[]>): Pin {
@@ -131,4 +131,9 @@ test("a pin with no shared values lights nothing up", () => {
   const hubs = buildHubs(PINS, OPTS);
   const r = connectionsToDraw(hubs, { showAll: false, filtered: false, selected: "51_Atlas/Lonely Field.md" });
   assert.deepEqual([r.hubs.length, r.lit], [0, null]);
+});
+
+test("one pin's hubs alone are the same as its share of everyone's", () => {
+  const all = buildHubs(PINS, OPTS);
+  for (const p of PINS) assert.deepEqual(hubsOfPin(PINS, p, OPTS), hubsOf(all, p.path));
 });

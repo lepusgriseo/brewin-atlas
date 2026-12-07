@@ -76,7 +76,12 @@ export class HubLayer {
         alt: `${hub.label} — ${hub.members.length} places`,
       });
 
-      marker.bindTooltip(`<b>${hub.label}</b><br>${hub.field} · ${hub.members.length} places`, {
+      marker.bindTooltip(() => {
+        const el = createDiv();
+        el.createEl("b", { text: hub.label });
+        el.createDiv({ text: `${hub.field} · ${hub.members.length} places` });
+        return el;
+      }, {
         direction: "top",
         className: "brewin-atlas-tooltip",
       });

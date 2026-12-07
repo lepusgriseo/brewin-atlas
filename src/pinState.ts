@@ -25,7 +25,7 @@ export function pinState(status: unknown): PinState {
  * Plain (non-link) frontmatter facts worth a line on the pin's card. Link fields already show as
  * facet rows; these are the numbers and words a link cannot carry.
  */
-export const CARD_FIELDS: { key: string; label: string; suffix?: string }[] = [
+export const CARD_FIELDS: { key: string; label: string; suffix?: string; year?: boolean }[] = [
   { key: "Status", label: "Status" },
   { key: "MW", label: "Capacity", suffix: " MW" },
   // A battery's other number: how much it holds, so how long it can keep that output up.
@@ -38,7 +38,8 @@ export const CARD_FIELDS: { key: string; label: string; suffix?: string }[] = [
   { key: "Tankers a year", label: "Tankers a year" },
   { key: "Oil million bpd", label: "Oil", suffix: " million barrels a day" },
   { key: "Turbines", label: "Turbines" },
-  { key: "Opened", label: "Opened" },
+  { key: "Opened", label: "Opened", year: true },
+  { key: "Closed", label: "Closed", year: true },
   // A gas or oil power station's fuel: gas, oil, or both.
   { key: "Fuel", label: "Fuel" },
   // A mine's or terminal's tonnage, a field's reserves, a methane plume's rate and date.
@@ -46,7 +47,7 @@ export const CARD_FIELDS: { key: string; label: string; suffix?: string }[] = [
   { key: "Capacity Mt", label: "Capacity", suffix: " Mt a year" },
   { key: "Reserves Mboe", label: "Reserves", suffix: " million boe" },
   { key: "Methane kg per hour", label: "Methane", suffix: " kg an hour" },
-  { key: "Observed", label: "Seen" },
+  { key: "Observed", label: "Seen", year: true },
   { key: "Operator", label: "Operator" },
 ];
 
@@ -62,7 +63,8 @@ export function cardDetails(fm: Record<string, unknown> | undefined): [string, s
   for (const f of CARD_FIELDS) {
     const v = fm[f.key];
     if (v == null || v === "" || typeof v === "object") continue;
-    const text = typeof v === "number" ? NUMBER.format(v) : String(v);
+    // A year is a name, not a quantity: 1971, never 1,971.
+    const text = typeof v === "number" && !f.year ? NUMBER.format(v) : String(v);
     out.push([f.label, text + (f.suffix ?? "")]);
   }
   return out;

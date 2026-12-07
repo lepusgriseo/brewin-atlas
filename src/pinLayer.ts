@@ -19,7 +19,7 @@ import { Coord, Pin } from "./types";
  * separate, so the icon is what says "hydro" rather than "battery"; it is the same Lucide icon the
  * filter panel shows beside the kind. 24×34 rather than the old 20×28, or the icon is a smudge.
  */
-function pinSvg(glyph: string): string {
+export function pinSvg(glyph: string): string {
   return `<svg viewBox="0 0 24 34" width="24" height="34" aria-hidden="true">
 <path class="brewin-atlas-pin-body" d="M12 0C5.7 0 .6 5.1.6 11.4.6 20 12 34 12 34s11.4-14 11.4-22.6C23.4 5.1 18.3 0 12 0z"
       fill="currentColor" stroke="var(--background-primary)" stroke-width="1.5"/>
@@ -31,10 +31,16 @@ ${glyph}
 /** Link fields naming the routes a pin belongs to, listed on its card whether or not they are facets. */
 const ROUTE_ROWS_MAX = 6;
 
+/** A card opens clear of the buttons along the top of the map. */
+const CARD_ROOM = { autoPanPaddingTopLeft: [8, 64] as [number, number], autoPanPaddingBottomRight: [8, 12] as [number, number] };
+
+/** A fingertip. */
+const PHONE_CLUSTER_RADIUS = 52;
+
 /** Icon markup per Lucide name, built once: a map of 50,000 pins asks for the same twenty-odd. */
 const glyphs = new Map<string, string>();
 
-function glyphFor(name: string): string {
+export function glyphFor(name: string): string {
   let g = glyphs.get(name);
   if (g === undefined) {
     // Only the icon's shapes are kept; the wrapper is ours, so the stroke can be thickened — at
@@ -62,6 +68,8 @@ export interface PinLayerEvents {
 export class PinLayer {
   private group: L.LayerGroup;
   private markers = new Map<string, L.Marker>();
+  /** Everything drawn, pin or cluster, by what it is. */
+  private drawnKeys = new Map<string, L.Marker>();
   private highlighted = new Set<string>();
   /** True while markers are being rebuilt, when a popup closing is not the user closing it. */
   private rendering = false;
@@ -104,60 +112,70 @@ export class PinLayer {
     this.rendering = true;
     this.group.clearLayers();
     this.markers.clear();
+    this.drawnKeys.clear();
     this.last = { pins, selected };
-
-    // Clustering is zoom-dependent, so this runs again on every zoom change. It runs over every
-    // pin, so clusters don't change as you pan; only markers near the view are then drawn. With
-    // the cable landings and exchanges the map holds thousands of pins, and a marker per pin zoomed
-    // in on one coast was thousands of elements the screen never showed.
-    const zoom = this.map.getZoom();
-    const clusters = this.settings.clusterEnabled
-      ? clusterBy(pins, (p) => p.coord, zoom, this.settings.clusterRadius)
-      : pins.map((p) => ({ coord: p.coord, members: [p] }));
-    const b = this.map.getBounds();
-    this.drawn = padView({ south: b.getSouth(), west: b.getWest(), north: b.getNorth(), east: b.getEast() }, 0.5);
-
-    for (const cluster of clusters) {
-      // The selected pin is always drawn, so its open card survives a pan away from it.
-      if (!inView(cluster.coord, this.drawn) && !(selected && cluster.members.some((p) => p.path === selected))) continue;
-      if (cluster.members.length > 1) {
-        this.addCluster(cluster.coord, cluster.members);
-        continue;
-      }
-      const pin = cluster.members[0];
-      const marker = L.marker([pin.coord.lat, pin.coord.lon], {
-        icon: this.icon(pin, false),
-        // Never draggable: a drag that started on a pin rewrote the note's coordinates the moment it
-        // ended, and a pan that clipped a pin sent Dawn to Karachi. "Move pin…" on the right-click
-        // menu does it deliberately — nothing is written until Save.
-        // The kind goes in the hover tooltip as well as the alt text: the icon in the head is small,
-        // and twenty-five colours cannot be told apart, so hovering has to be able to answer
-        // "which kind is this?" without a click.
-        title: `${pin.title} — ${categoryLabel(pin.category, this.settings.categories)}`,
-        keyboard: true,
-        alt: `${pin.title} — ${categoryLabel(pin.category, this.settings.categories)}`,
-      });
-
-      marker.bindPopup(() => this.popup(pin), { className: "brewin-atlas-popup", minWidth: 200 });
-      marker.on("popupopen", () => {
-        if (!this.rendering) this.events.onSelect(pin.path);
-      });
-      marker.on("popupclose", () => {
-        if (!this.rendering) this.events.onDeselect(pin.path);
-      });
-
-      marker.on("contextmenu", (e: L.LeafletMouseEvent) => {
-        this.events.onContext(pin, e.originalEvent);
-      });
-
-      marker.addTo(this.group);
-      this.markers.set(pin.path, marker);
-    }
-
+    this.draw();
     this.applyHighlight();
     const keep = selected ? this.markers.get(selected) : null;
     if (keep) this.openQuietly(keep);
     this.rendering = false;
+  }
+
+  /**
+   * Clustering is zoom-dependent, so this runs again on every zoom change. Clusters don't change as you pan; only
+   * those near the view are drawn, since a marker per pin zoomed in on one coast was thousands of elements the
+   * screen never showed. Those already drawn are left alone, so a pan pays only for what it brings in.
+   */
+  private draw(): void {
+    const { pins, selected } = this.last;
+    const phone = activeDocument.body.classList.contains("is-phone");
+    const zoom = this.map.getZoom();
+    const b = this.map.getBounds();
+    // A phone's screen is small and its pans short, so it draws a smaller margin, and its clusters are a fingertip wide.
+    this.drawn = padView({ south: b.getSouth(), west: b.getWest(), north: b.getNorth(), east: b.getEast() }, phone ? 0.25 : 0.5);
+    const radius = !this.settings.clusterEnabled ? 0 : phone ? Math.max(this.settings.clusterRadius, PHONE_CLUSTER_RADIUS) : this.settings.clusterRadius;
+    // The selected pin is always drawn, so its open card survives a pan away from it.
+    const keep = selected ? pins.find((p) => p.path === selected)?.coord : null;
+
+    const wanted = new Set<string>();
+    for (const cluster of clusterBy(pins, (p) => p.coord, zoom, radius, this.drawn, keep)) {
+      if (!inView(cluster.coord, this.drawn) && !(selected && cluster.members.some((p) => p.path === selected))) continue;
+      const id = cluster.members.length > 1 ? `#${cluster.key}` : cluster.members[0].path;
+      wanted.add(id);
+      if (this.drawnKeys.has(id)) continue;
+      this.drawnKeys.set(id, cluster.members.length > 1 ? this.addCluster(cluster.coord, cluster.members) : this.addPin(cluster.members[0]));
+    }
+    for (const [id, marker] of this.drawnKeys) {
+      if (wanted.has(id)) continue;
+      this.group.removeLayer(marker);
+      this.drawnKeys.delete(id);
+      this.markers.delete(id);
+    }
+  }
+
+  private addPin(pin: Pin): L.Marker {
+    // The kind goes in the hover tooltip as well as the alt text: the icon in the head is small, and twenty-five
+    // colours cannot be told apart, so hovering has to be able to answer "which kind is this?" without a click.
+    const name = `${pin.title} — ${categoryLabel(pin.category, this.settings.categories)}`;
+    // Never draggable: a drag that started on a pin rewrote the note's coordinates the moment it ended, and a pan
+    // that clipped a pin sent Dawn to Karachi. "Move pin…" on the right-click menu does it deliberately — nothing is
+    // written until Save.
+    const marker = L.marker([pin.coord.lat, pin.coord.lon], { icon: this.icon(pin, false), title: name, keyboard: true, alt: name });
+
+    marker.bindPopup(() => this.popup(pin), { className: "brewin-atlas-popup", minWidth: 200, ...CARD_ROOM });
+    marker.on("popupopen", () => {
+      if (!this.rendering) this.events.onSelect(pin.path);
+    });
+    marker.on("popupclose", () => {
+      if (!this.rendering) this.events.onDeselect(pin.path);
+    });
+    marker.on("contextmenu", (e: L.LeafletMouseEvent) => {
+      this.events.onContext(pin, e.originalEvent);
+    });
+
+    marker.addTo(this.group);
+    this.markers.set(pin.path, marker);
+    return marker;
   }
 
   /** After a pan: redraw only once the view has left the area last drawn. */
@@ -168,7 +186,11 @@ export class PinLayer {
     if (coversView(this.drawn, view)) return;
     // Keep whichever card is open now, not the one open at the last render.
     const open = [...this.markers].find(([, m]) => m.isPopupOpen())?.[0] ?? this.last.selected;
-    this.render(this.last.pins, open);
+    this.last = { ...this.last, selected: open };
+    this.rendering = true;
+    this.draw();
+    this.rendering = false;
+    this.applyHighlight();
   }
 
   /** Reopen a card without panning to it: the user zoomed somewhere and should stay there. */
@@ -192,7 +214,7 @@ export class PinLayer {
       return;
     }
     this.looseCard?.remove();
-    this.looseCard = L.popup({ className: "brewin-atlas-popup", minWidth: 200 })
+    this.looseCard = L.popup({ className: "brewin-atlas-popup", minWidth: 200, ...CARD_ROOM })
       .setLatLng([pin.coord.lat, pin.coord.lon])
       .setContent(() => this.popup(pin))
       .openOn(this.map);
@@ -213,7 +235,7 @@ export class PinLayer {
    * Clicking zooms to the members' extent rather than opening anything — a cluster is a question
    * ("what is in here?"), and the answer is the pins underneath it.
    */
-  private addCluster(coord: Coord, members: Pin[]): void {
+  private addCluster(coord: Coord, members: Pin[]): L.Marker {
     // Coloured by the category most of the members share, so a cluster of ports still reads as
     // ports; mixed clusters fall back to a neutral colour rather than picking a winner at random.
     const counts = new Map<string, number>();
@@ -246,15 +268,16 @@ export class PinLayer {
       }
     });
 
-    marker.bindTooltip(
-      members
-        .slice(0, 8)
-        .map((m) => m.title)
-        .join("<br>") + (members.length > 8 ? `<br>… and ${members.length - 8} more` : ""),
-      { direction: "top", className: "brewin-atlas-tooltip" }
-    );
+    // Built when it is hovered, and as elements: a title is a note's name, not markup.
+    marker.bindTooltip(() => {
+      const el = createDiv();
+      for (const m of members.slice(0, 8)) el.createDiv({ text: m.title });
+      if (members.length > 8) el.createDiv({ text: `… and ${members.length - 8} more` });
+      return el;
+    }, { direction: "top", className: "brewin-atlas-tooltip" });
 
     marker.addTo(this.group);
+    return marker;
   }
 
   /**

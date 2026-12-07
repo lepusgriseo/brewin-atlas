@@ -13,6 +13,7 @@
 
 import { applyFacets } from "./facets";
 import { reachable } from "./graph";
+import { TimeIndex, pinsAt } from "./timeline";
 import { FilterState, LinkGraph, Pin } from "./types";
 
 export interface FilterInput {
@@ -27,6 +28,8 @@ export interface FilterInput {
    * a kind, a country, a focus — or "Show all pins" — says what to draw.
    */
   requireChoice?: boolean;
+  /** The pins' dates, needed while the state names a year. */
+  timeIndex?: TimeIndex;
 }
 
 export interface FilterResult {
@@ -39,7 +42,13 @@ export function applyFilters(input: FilterInput): FilterResult {
   const { pins, graph, state, activePath, hubCutoff } = input;
   if (input.requireChoice && !state.showAll && !isFiltering(state)) return { visible: [], highlighted: null };
 
-  let visible = applyFacets(pins, state.selections);
+  const standing = state.time && input.timeIndex ? pinsAt(input.timeIndex, state.time) : pins;
+  let visible = applyFacets(standing, state.selections);
+
+  if (state.only) {
+    const { paths } = state.only;
+    visible = visible.filter((p) => paths.has(p.path));
+  }
 
   if (state.focusPath) {
     const within = reachable(graph, state.focusPath, state.hops, { hubCutoff });
@@ -62,5 +71,5 @@ export function applyFilters(input: FilterInput): FilterResult {
 
 /** Does this state narrow anything? Drives whether the panel offers a Clear button. */
 export function isFiltering(state: FilterState): boolean {
-  return state.selections.size > 0 || state.focusPath !== null;
+  return state.selections.size > 0 || state.focusPath !== null || state.only !== undefined;
 }

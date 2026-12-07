@@ -12,17 +12,20 @@ export class SaveViewModal extends Modal {
 
   constructor(
     app: App,
-    private onSubmit: (name: string) => void
+    private onSubmit: (name: string) => void,
+    private opts: { title?: string; placeholder?: string; value?: string; hint?: string } = {}
   ) {
     super(app);
+    this.name = opts.value ?? "";
   }
 
   onOpen(): void {
     const { contentEl } = this;
-    contentEl.createEl("h3", { text: "Save this view" });
+    contentEl.createEl("h3", { text: this.opts.title ?? "Save this view" });
+    if (this.opts.hint) contentEl.createDiv({ cls: "brewin-atlas-modal-empty", text: this.opts.hint });
 
     new Setting(contentEl).setName("Name").addText((text) => {
-      text.setPlaceholder("Chevron's fields").onChange((v) => (this.name = v));
+      text.setPlaceholder(this.opts.placeholder ?? "Chevron's fields").setValue(this.name).onChange((v) => (this.name = v));
       window.setTimeout(() => text.inputEl.focus(), 0);
       text.inputEl.addEventListener("keydown", (e) => {
         if (e.key === "Enter") this.submit();

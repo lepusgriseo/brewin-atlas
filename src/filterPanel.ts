@@ -3,7 +3,10 @@
 import { setIcon } from "obsidian";
 
 import { categoryColour, categoryIcon } from "./categories";
-import { CATEGORY_FIELD, describeSelection } from "./facets";
+import { groupLayers, kindsOn } from "./layers";
+import { glyphFor, pinSvg } from "./pinLayer";
+import { CATEGORY_FIELD, FacetCache, TAG_FIELD, describeSelection } from "./facets";
+import { isFiltering } from "./filter";
 import { BrewinAtlasSettings } from "./settings";
 import { Facet, FilterState } from "./types";
 
@@ -15,10 +18,23 @@ export interface FilterPanelEvents {
   onFollowActiveChange: (follow: boolean) => void;
   onPickFocus: () => void;
   /** The kinds of route this map has, for a switch each: only kinds whose route file gave routes. */
-  routeLayers: () => { id: string; label: string; on: boolean }[];
+  routeLayers: () => RouteLayerRow[];
   onRouteToggle: (id: string, on: boolean) => void;
   /** "Show all pins" / "Hide all" while the map starts empty. */
   onShowAll: (on: boolean) => void;
+  /** Switch kinds of pin on or off. */
+  onKinds: (kinds: string[], on: boolean) => void;
+  /** Draw only these kinds of pin, or every kind (null). */
+  onOnlyKinds: (kinds: string[] | null) => void;
+}
+
+export interface RouteLayerRow {
+  id: string;
+  label: string;
+  on: boolean;
+  count: number;
+  /** Its line or lines, as drawn on the map. */
+  swatch: { colour: string; weight: number }[];
 }
 
 /** How many values a section shows before it needs asking. */
@@ -28,7 +44,7 @@ export class FilterPanel {
   private collapsed = new Set<string>();
   private expanded = new Set<string>();
   private search = "";
-  private facets: Facet[] = [];
+  private facets: FacetCache | null = null;
   private state: FilterState | null = null;
   private focusTitle: string | null = null;
 
@@ -38,27 +54,63 @@ export class FilterPanel {
     private events: FilterPanelEvents
   ) {}
 
-  render(facets: Facet[], state: FilterState, focusTitle: string | null, shown: number): void {
+  render(facets: FacetCache, state: FilterState, focusTitle: string | null, shown: number): void {
     this.facets = facets;
     this.state = state;
     this.focusTitle = focusTitle;
 
     // Rebuilt wholesale rather than diffed: a few hundred rows is nothing, and a panel that
     // rebuilds cannot drift out of step with the filter it is supposed to be describing.
+    // Where the panel had scrolled to: switching a layer half-way down must not throw it back to the top.
+    const scroll = this.el.scrollTop;
     this.el.empty();
 
-    this.renderHeader(state, shown);
-    this.renderFocus(state);
-    this.renderLayers();
-    this.renderSearch();
-    for (const facet of facets) this.renderFacet(facet, state);
+    this.renderHeader(facets, state, shown);
+    this.renderTabs(state);
+    if (this.tab === "layers") {
+      this.renderLayers(facets, state);
+      this.renderLegend();
+    } else {
+      this.renderFocus(state);
+      this.renderSearch();
+      // Kinds are the Layers tab's business.
+      for (const field of [TAG_FIELD, ...this.settings.facetFields]) {
+        const facet = facets.get(field);
+        if (facet.values.length > 0) this.renderFacet(facet, state);
+      }
+    }
+    this.el.scrollTop = scroll;
   }
 
-  private renderHeader(state: FilterState, shown: number): void {
-    const head = this.el.createDiv({ cls: "brewin-atlas-panel-head" });
-    head.createDiv({ cls: "brewin-atlas-panel-title", text: "Filters" });
+  private tab: "layers" | "filters" = "layers";
+  private legendOpen = false;
 
-    const active = state.selections.size > 0 || state.focusPath !== null;
+  private again(): void {
+    if (this.state && this.facets) this.render(this.facets, this.state, this.focusTitle, this.lastShown);
+  }
+
+  /** Layers: what is drawn. Filters: which of it. */
+  private renderTabs(state: FilterState): void {
+    const row = this.el.createDiv({ cls: "brewin-atlas-panel-tabs" });
+    row.setAttr("role", "tablist");
+    const narrowed = [...state.selections.keys()].filter((f) => f !== CATEGORY_FIELD).length + (state.focusPath ? 1 : 0);
+    for (const [id, text] of [["layers", "Layers"], ["filters", narrowed > 0 ? `Filters (${narrowed})` : "Filters"]] as const) {
+      const b = row.createEl("button", { cls: "brewin-atlas-panel-tab" + (this.tab === id ? " is-on" : ""), text });
+      b.setAttr("role", "tab");
+      b.setAttr("aria-selected", String(this.tab === id));
+      b.addEventListener("click", () => {
+        this.tab = id;
+        this.el.scrollTop = 0;
+        this.again();
+      });
+    }
+  }
+
+  private renderHeader(facets: FacetCache, state: FilterState, shown: number): void {
+    const head = this.el.createDiv({ cls: "brewin-atlas-panel-head" });
+    head.createDiv({ cls: "brewin-atlas-panel-title", text: "Map" });
+
+    const active = isFiltering(state);
     if (active) {
       const clear = head.createEl("button", { cls: "brewin-atlas-clear", text: "Clear" });
       clear.addEventListener("click", () => this.events.onClear());
@@ -73,13 +125,17 @@ export class FilterPanel {
 
     this.el.createDiv({
       cls: "brewin-atlas-panel-count",
-      text: `${shown} shown`,
+      text: `${shown.toLocaleString("en-GB")} shown`,
     });
 
-    if (state.selections.size > 0) {
+    if (state.only) this.el.createDiv({ cls: "brewin-atlas-panel-summary", text: `Only: ${state.only.label}` });
+
+    // The kinds are the switches below; spelling thirty of them out here said nothing.
+    const chosen = new Map([...state.selections].filter(([field]) => field !== CATEGORY_FIELD));
+    if (chosen.size > 0) {
       this.el.createDiv({
         cls: "brewin-atlas-panel-summary",
-        text: describeSelection(state.selections, this.facets),
+        text: describeSelection(chosen, [...chosen.keys()].map((f) => facets.get(f))),
       });
     }
   }
@@ -139,21 +195,121 @@ export class FilterPanel {
 
   /** Draw the route switches again, once the route files have been read. */
   refreshLayers(): void {
-    if (this.state) this.render(this.facets, this.state, this.focusTitle, this.lastShown);
+    if (this.state && this.facets) this.render(this.facets, this.state, this.focusTitle, this.lastShown);
   }
 
-  /** Map layers that are not pins: the routes drawn under them. */
-  private renderLayers(): void {
-    const layer = (id: string, text: string, on: boolean, change: (on: boolean) => void) => {
-      const box = this.el.createDiv({ cls: "brewin-atlas-follow brewin-atlas-layers" });
-      const check = box.createEl("input", { type: "checkbox" });
-      check.checked = on;
-      check.id = id;
-      const label = box.createEl("label", { text });
-      label.htmlFor = check.id;
-      check.addEventListener("change", () => change(check.checked));
+  /** Every kind of pin and route, by family: a switch, the mark it has on the map, and how many there are. */
+  private renderLayers(facets: FacetCache, state: FilterState): void {
+    const values = facets.get(CATEGORY_FIELD).values;
+    const kinds = values.map((v) => ({ id: v.key, label: v.label, count: v.count }));
+    const on = kindsOn(state, kinds.map((k) => k.id), this.settings.startEmpty);
+    const routes = this.events.routeLayers();
+
+    const bar = this.el.createDiv({ cls: "brewin-atlas-layer-bar" });
+    bar.createEl("button", { cls: "brewin-atlas-clear", text: "All on" }).addEventListener("click", () => this.events.onOnlyKinds(null));
+    bar.createEl("button", { cls: "brewin-atlas-clear", text: "All off" }).addEventListener("click", () => this.events.onOnlyKinds([]));
+
+    for (const group of groupLayers(kinds, routes)) {
+      const ids = group.kinds.map((k) => k.id);
+      const section = this.el.createDiv({ cls: "brewin-atlas-section" });
+      const key = `family:${group.family.id}`;
+      const closed = this.collapsed.has(key);
+
+      const head = section.createDiv({ cls: "brewin-atlas-layer-head" });
+      if (ids.length > 0) {
+        const lit = ids.filter((k) => on.has(k)).length;
+        const box = head.createEl("input", { type: "checkbox" });
+        box.checked = lit === ids.length;
+        box.indeterminate = lit > 0 && lit < ids.length;
+        box.setAttr("aria-label", `${group.family.label}: every kind of place`);
+        box.addEventListener("change", () => this.events.onKinds(ids, box.checked));
+      }
+      const name = head.createEl("button", { cls: "brewin-atlas-layer-name" });
+      setIcon(name.createSpan({ cls: "brewin-atlas-layer-icon" }), group.family.icon);
+      name.createSpan({ cls: "brewin-atlas-layer-title", text: group.family.label });
+      if (group.count > 0) name.createSpan({ cls: "brewin-atlas-row-count", text: group.count.toLocaleString("en-GB") });
+      setIcon(name.createSpan({ cls: "brewin-atlas-chevron" }), closed ? "chevron-right" : "chevron-down");
+      name.setAttr("aria-expanded", String(!closed));
+      name.addEventListener("click", () => {
+        if (closed) this.collapsed.delete(key);
+        else this.collapsed.add(key);
+        this.again();
+      });
+      if (closed) continue;
+
+      const body = section.createDiv({ cls: "brewin-atlas-section-body" });
+      for (const kind of group.kinds) {
+        const row = this.layerRow(body, kind.label, kind.count, on.has(kind.id), (v) => this.events.onKinds([kind.id], v), (mark) => {
+          mark.addClass("brewin-atlas-row-swatch");
+          mark.style.setProperty("--brewin-atlas-swatch", `var(${categoryColour(kind.id, this.settings.categories)})`);
+          setIcon(mark, categoryIcon(kind.id, this.settings.categories));
+        });
+        const only = row.createEl("button", { cls: "brewin-atlas-layer-only", text: "only" });
+        only.setAttr("aria-label", `Show only ${kind.label}`);
+        only.addEventListener("click", (e) => {
+          e.preventDefault();
+          this.events.onOnlyKinds([kind.id]);
+        });
+      }
+      for (const route of group.routes) {
+        this.layerRow(body, route.label, route.count, route.on, (v) => this.events.onRouteToggle(route.id, v), (mark) => {
+          mark.addClass("brewin-atlas-layer-line");
+          for (const s of route.swatch) {
+            const line = mark.createSpan({ cls: "brewin-atlas-layer-stroke" });
+            line.style.setProperty("--brewin-atlas-swatch", s.colour);
+            line.style.setProperty("--brewin-atlas-stroke", `${Math.max(2, Math.round(s.weight))}px`);
+          }
+        });
+      }
+    }
+  }
+
+  /** One layer. The whole row is its switch's label, so all of it can be tapped. */
+  private layerRow(parent: HTMLElement, text: string, count: number, on: boolean, change: (on: boolean) => void, mark: (el: HTMLElement) => void): HTMLElement {
+    const row = parent.createEl("label", { cls: "brewin-atlas-row brewin-atlas-layer" + (on ? "" : " is-off") });
+    const box = row.createEl("input", { type: "checkbox" });
+    box.checked = on;
+    box.addEventListener("change", () => change(box.checked));
+    mark(row.createSpan());
+    row.createSpan({ cls: "brewin-atlas-row-label", text });
+    row.createSpan({ cls: "brewin-atlas-row-count", text: count.toLocaleString("en-GB") });
+    return row;
+  }
+
+  /** What the marks on the map mean, drawn with the map's own pins and lines. */
+  private renderLegend(): void {
+    const section = this.el.createDiv({ cls: "brewin-atlas-section" });
+    const head = section.createDiv({ cls: "brewin-atlas-layer-head" });
+    const name = head.createEl("button", { cls: "brewin-atlas-layer-name" });
+    setIcon(name.createSpan({ cls: "brewin-atlas-layer-icon" }), "info");
+    name.createSpan({ cls: "brewin-atlas-layer-title", text: "What the marks mean" });
+    setIcon(name.createSpan({ cls: "brewin-atlas-chevron" }), this.legendOpen ? "chevron-down" : "chevron-right");
+    name.setAttr("aria-expanded", String(this.legendOpen));
+    name.addEventListener("click", () => {
+      this.legendOpen = !this.legendOpen;
+      this.again();
+    });
+    if (!this.legendOpen) return;
+
+    const body = section.createDiv({ cls: "brewin-atlas-section-body" });
+    const item = (text: string, draw: (mark: HTMLElement) => void) => {
+      const row = body.createDiv({ cls: "brewin-atlas-legend-row" });
+      draw(row.createSpan({ cls: "brewin-atlas-legend-mark" }));
+      row.createSpan({ text });
     };
-    for (const l of this.events.routeLayers()) layer(`brewin-atlas-route-${l.id}`, l.label, l.on, (on) => this.events.onRouteToggle(l.id, on));
+    const sample = this.settings.categories[0]?.id ?? "";
+    const pin = (cls: string) => (mark: HTMLElement) => {
+      const p = mark.createSpan({ cls: `brewin-atlas-pin brewin-atlas-legend-pin ${cls}` });
+      p.style.setProperty("color", `var(${categoryColour(sample, this.settings.categories)})`);
+      p.appendChild(svgElement(pinSvg(glyphFor(categoryIcon(sample, this.settings.categories)))));
+    };
+    item("Built and working", pin(""));
+    item("Planned, or being built", pin("is-planned"));
+    item("Closed, refused or cancelled", pin("is-gone"));
+    item("Several places: tap to zoom in", (mark) => mark.createSpan({ cls: "brewin-atlas-cluster brewin-atlas-legend-cluster" }).createSpan({ text: "12" }));
+    item("What a group of places shares", (mark) => mark.createSpan({ cls: "brewin-atlas-legend-hub" }));
+    item("A route in use", (mark) => mark.createSpan({ cls: "brewin-atlas-legend-line" }));
+    item("A route planned, or out of use", (mark) => mark.createSpan({ cls: "brewin-atlas-legend-line is-dashed" }));
   }
 
   private renderSearch(): void {
@@ -163,7 +319,7 @@ export class FilterPanel {
     input.addEventListener("input", () => {
       this.search = input.value;
       // Only the value lists depend on this, but re-rendering the panel keeps one code path.
-      if (this.state) this.render(this.facets, this.state, this.focusTitle, this.lastShown);
+      if (this.state && this.facets) this.render(this.facets, this.state, this.focusTitle, this.lastShown);
       // Rebuilding the panel destroyed the input, so focus has to be put back deliberately.
       const fresh = this.el.querySelector<HTMLInputElement>(".brewin-atlas-search input");
       fresh?.focus();
@@ -196,7 +352,7 @@ export class FilterPanel {
     header.addEventListener("click", () => {
       if (isCollapsed) this.collapsed.delete(facet.field);
       else this.collapsed.add(facet.field);
-      if (this.state) this.render(this.facets, this.state, this.focusTitle, this.lastShown);
+      if (this.state && this.facets) this.render(this.facets, this.state, this.focusTitle, this.lastShown);
     });
     if (isCollapsed) return;
 
@@ -228,7 +384,7 @@ export class FilterPanel {
       });
       more.addEventListener("click", () => {
         this.expanded.add(facet.field);
-        if (this.state) this.render(this.facets, this.state, this.focusTitle, this.lastShown);
+        if (this.state && this.facets) this.render(this.facets, this.state, this.focusTitle, this.lastShown);
       });
     }
   }
@@ -246,4 +402,10 @@ export class FilterPanel {
   setShown(n: number): void {
     this.lastShown = n;
   }
+}
+
+/** The pin's own markup as an element. */
+function svgElement(markup: string): Node {
+  const doc = new DOMParser().parseFromString(markup.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" '), "image/svg+xml");
+  return activeDocument.importNode(doc.documentElement, true);
 }

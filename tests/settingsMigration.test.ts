@@ -154,3 +154,9 @@ test("a saved route layer keeps its switch while new kinds are added beside it",
   m.routeLayers.rail.enabled = true;
   assert.equal(DEFAULT_SETTINGS.routeLayers.rail.enabled, false);
 });
+
+test("the guide is for new installs: anyone with settings has already found the views", () => {
+  assert.equal(migrateSettings(null, null).guideSeen, false);
+  assert.equal(migrateSettings(V1, null).guideSeen, true);
+  assert.equal(migrateSettings({ ...V1, guideSeen: false }, null).guideSeen, false);
+});

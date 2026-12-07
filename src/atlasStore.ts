@@ -8,6 +8,7 @@ import { App, CachedMetadata, TFile, getAllTags } from "obsidian";
 import { deriveCategory } from "./categories";
 import { parseCoord } from "./coords";
 import { fieldNameOf, isWellFormedTag, normalizeLinkpath } from "./frontmatter";
+import { kindShown } from "./layers";
 import { pinRoots, rootOf } from "./pinRoots";
 import { BrewinAtlasSettings } from "./settings";
 import { AtlasInput, LinkValue, NoteInput, Pin } from "./types";
@@ -73,20 +74,73 @@ export class AtlasStore {
     private settings: BrewinAtlasSettings
   ) {}
 
+  /** A build under way: in slices while the app goes on, or finished on the spot by whoever cannot wait. */
+  private run: Generator<void, AtlasSnapshot, void> | null = null;
+  private spent = 0;
+  private preparing: Promise<void> | null = null;
+
   /** Drops the cached snapshot. Cheap — the rebuild reads metadata, never file contents. */
   markDirty(): void {
     this.cache = null;
+    this.run = null;
+  }
+
+  isReady(): boolean {
+    return this.cache !== null;
+  }
+
+  isPreparing(): boolean {
+    return this.preparing !== null;
   }
 
   snapshot(): AtlasSnapshot {
-    if (!this.cache) {
-      const start = performance.now();
+    this.advance(Infinity);
+    return this.cache!;
+  }
+
+  /** Work on the build for about `ms`. */
+  private advance(ms: number): void {
+    if (this.cache) return;
+    if (!this.run) {
       this.resolved.clear();
-      this.cache = this.build();
-      this.resolved.clear();
-      this.lastBuildMs = performance.now() - start;
+      this.spent = 0;
+      this.run = this.steps();
     }
-    return this.cache;
+    const start = performance.now();
+    for (;;) {
+      const step = this.run.next();
+      const took = performance.now() - start;
+      if (step.done) {
+        this.cache = step.value;
+        this.run = null;
+        this.resolved.clear();
+        this.lastBuildMs = this.spent + took;
+        return;
+      }
+      if (took >= ms) {
+        this.spent += took;
+        return;
+      }
+    }
+  }
+
+  /**
+   * Build the snapshot a little at a time, so a phone reading a quarter of a million notes still scrolls and draws
+   * meanwhile. Resolves once there is one.
+   */
+  prepare(): Promise<void> {
+    if (this.cache) return Promise.resolve();
+    this.preparing ??= (async () => {
+      try {
+        while (!this.cache) {
+          this.advance(12);
+          if (!this.cache) await new Promise((r) => window.setTimeout(r, 0));
+        }
+      } finally {
+        this.preparing = null;
+      }
+    })();
+    return this.preparing;
   }
 
   /**
@@ -103,14 +157,16 @@ export class AtlasStore {
     return hit;
   }
 
-  private build(): AtlasSnapshot {
+  private *steps(): Generator<void, AtlasSnapshot, void> {
     const roots = pinRoots(this.settings.atlasFolder, this.settings.pinFolders);
     const notes: NoteInput[] = [];
     const pins: Pin[] = [];
     const rejected: AtlasSnapshot["rejected"] = [];
     const seen = new Set<string>();
 
+    let n = 0;
     for (const file of notesInAll(this.app, roots)) {
+      if (++n % 200 === 0) yield;
       const hit = rootOf(file.path, roots, this.settings.atlasFolder);
       if (!hit || seen.has(file.path)) continue;
       seen.add(file.path);
@@ -155,11 +211,14 @@ export class AtlasStore {
         continue;
       }
 
+      const category = deriveCategory(note, this.settings.categories);
+      if (!kindShown(category, this.settings.layerFamilies)) continue;
+
       pins.push({
         path: note.path,
         title: note.title,
         coord: parsed.coord,
-        category: deriveCategory(note, this.settings.categories),
+        category,
         tags: note.tags,
         fields: note.fields,
         state: pinState(fm.Status ?? fm.status),

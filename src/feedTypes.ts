@@ -30,6 +30,8 @@ export interface Article {
   source: string | null;
   entities: EntityRef[];
   tags: string[];
+  /** Its `topics:` property, if it has one. */
+  topics?: string[];
 }
 
 /** Anything an article can be about: a country, a commodity, a company, a place on the map. */

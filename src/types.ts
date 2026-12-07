@@ -4,6 +4,8 @@
 // `TFile` in it. `atlasStore.ts` is the only file that knows how to produce one, so everything
 // downstream can be tested against literal fixtures with no Obsidian mocking.
 
+import type { TimeFilter } from "./timeline";
+
 export interface Coord {
   lat: number;
   lon: number;
@@ -114,6 +116,10 @@ export interface FilterState {
   hops: number;
   /** Whether the focus follows whatever note is in front. */
   followActive: boolean;
+  /** Only these places, under a name: "In the news, 7 – 13 Dec". Session only. */
+  only?: { label: string; paths: Set<string> };
+  /** The year the map is set to, while the time slider is up. */
+  time?: TimeFilter;
   /** "Show all pins" was pressed while the map starts empty (settings.startEmpty): this session only. */
   showAll?: boolean;
 }

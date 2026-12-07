@@ -257,7 +257,7 @@ export class RelationsView extends ItemView {
   // ── Header ───────────────────────────────────────────────────────────────
 
   private renderHeader(root: HTMLElement): void {
-    const header = root.createDiv({ cls: "brewin-atlas-header" });
+    const header = root.createDiv({ cls: "brewin-atlas-header brewin-atlas-relations-header" });
     const brand = header.createDiv({ cls: "brewin-atlas-header-brand" });
     setIcon(brand.createSpan({ cls: "brewin-atlas-header-icon" }), "git-fork");
     brand.createSpan({ cls: "brewin-atlas-header-title", text: "Relations" });
@@ -277,7 +277,7 @@ export class RelationsView extends ItemView {
     this.pickBtn = row.createEl("button", { cls: "brewin-atlas-focus-pick", text: "Choose a note…" });
     this.pickBtn.addEventListener("click", () => this.pickFocus());
 
-    const hops = focusBox.createDiv({ cls: "brewin-atlas-hops" });
+    const hops = header.createDiv({ cls: "brewin-atlas-hops" });
     hops.createSpan({ cls: "brewin-atlas-focus-label", text: "within" });
     const slider = hops.createEl("input", { type: "range" });
     this.hopsSlider = slider;
@@ -299,7 +299,7 @@ export class RelationsView extends ItemView {
       this.render();
     });
 
-    const follow = focusBox.createDiv({ cls: "brewin-atlas-follow brewin-atlas-wide-only" });
+    const follow = header.createDiv({ cls: "brewin-atlas-follow brewin-atlas-wide-only" });
     const check = follow.createEl("input", { type: "checkbox" });
     check.checked = this.followActive;
     check.id = "brewin-atlas-relations-follow";
@@ -336,7 +336,7 @@ export class RelationsView extends ItemView {
       this.render();
     });
 
-    const mapBtn = header.createEl("button", { cls: "brewin-atlas-header-btn" });
+    const mapBtn = header.createEl("button", { cls: "brewin-atlas-header-btn brewin-atlas-first-row" });
     setIcon(mapBtn, "map");
     mapBtn.setAttr("aria-label", "Show this neighbourhood on the map");
     mapBtn.addEventListener("click", () => {
@@ -358,7 +358,7 @@ export class RelationsView extends ItemView {
       this.applyTransform();
     });
 
-    const moreBtn = header.createEl("button", { cls: "brewin-atlas-header-btn" });
+    const moreBtn = header.createEl("button", { cls: "brewin-atlas-header-btn brewin-atlas-first-row" });
     setIcon(moreBtn, "more-horizontal");
     moreBtn.setAttr("aria-label", "More");
     moreBtn.addEventListener("click", (e) => this.showMoreMenu(e));
@@ -683,6 +683,10 @@ export class RelationsView extends ItemView {
     const cx = rect.width / 2 + this.pan.x;
     const cy = rect.height / 2 + this.pan.y;
     this.world.setAttr("transform", `translate(${cx} ${cy}) scale(${this.zoom})`);
+    // Fitted to a phone, a diagram shrinks its labels past reading. They are drawn larger to make up for it, as far
+    // as they can be without running into each other.
+    const narrow = window.matchMedia("(max-width: 700px)").matches;
+    this.svg.style.setProperty("--brewin-atlas-label", `${narrow ? Math.min(20, Math.max(11, 9 / this.zoom)) : 11}px`);
   }
 
   private panTo(worldX: number, worldY: number): void {
@@ -702,7 +706,8 @@ export class RelationsView extends ItemView {
     const w = maxX - minX;
     const h = maxY - minY;
     if (w <= 0 || h <= 0 || rect.width === 0 || rect.height === 0) return false;
-    const PADDING = 48;
+    // Labels drawn larger to be read on a phone (see applyTransform) reach further than the diagram's own bounds.
+    const PADDING = window.matchMedia("(max-width: 700px)").matches ? 96 : 48;
     const scale = Math.min((rect.width - PADDING) / w, (rect.height - PADDING) / h);
     this.zoom = Math.min(maxZoom, Math.max(minZoom, scale));
     const visibleW = (rect.width - PADDING) / this.zoom;

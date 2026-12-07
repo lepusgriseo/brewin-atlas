@@ -86,21 +86,46 @@ export function buildFacetsFor(
   selections: Map<string, Set<string>>
 ): Facet[] {
   if (selections.size === 0) return buildFacets(pins, fields, categoryLabelOf);
+  return [CATEGORY_FIELD, TAG_FIELD, ...fields].map((f) => facetFor(pins, f, categoryLabelOf, selections)).filter((f) => f.values.length > 0);
+}
 
-  const others = (field: string): Pin[] => {
-    const without = new Map(selections);
-    without.delete(field);
-    return applyFacets(pins, without);
-  };
+/** One field's facet, over the pins surviving every selection but its own. */
+export function facetFor(pins: Pin[], field: string, categoryLabelOf: (id: string) => string, selections: Map<string, Set<string>>): Facet {
+  const without = new Map(selections);
+  without.delete(field);
+  const scoped = applyFacets(pins, without);
+  if (field === CATEGORY_FIELD) return { field, label: "Kind", values: tally(scoped, (p) => [{ key: p.category, label: categoryLabelOf(p.category) }]) };
+  if (field === TAG_FIELD) return { field, label: "Tags", values: tally(scoped, (p) => p.tags.map((t) => ({ key: t, label: t }))) };
+  return { field, label: field, values: tally(scoped, (p) => p.fields.get(field) ?? []) };
+}
 
-  const all = [CATEGORY_FIELD, TAG_FIELD, ...fields];
-  const out: Facet[] = [];
-  for (const field of all) {
-    const scoped = buildFacets(others(field), fields, categoryLabelOf);
-    const facet = scoped.find((f) => f.field === field);
-    if (facet && facet.values.length > 0) out.push(facet);
+/**
+ * Facets counted as they are asked for, and again only when their answer can have changed. Counting a field over a
+ * quarter-million pins takes a tenth of a second on a desktop and several on a phone, and a panel showing the layer
+ * switches needs one field of the eight.
+ */
+export class FacetCache {
+  private known = new Map<string, { key: string; facet: Facet }>();
+  private pins: Pin[] | null = null;
+  private selections = new Map<string, Set<string>>();
+
+  constructor(private categoryLabelOf: (id: string) => string) {}
+
+  set(pins: Pin[], selections: Map<string, Set<string>>): void {
+    if (this.pins !== pins) this.known.clear();
+    this.pins = pins;
+    this.selections = selections;
   }
-  return out;
+
+  get(field: string): Facet {
+    // Its own selection never changes its own counts.
+    const key = JSON.stringify([...this.selections].filter(([f]) => f !== field).map(([f, v]) => [f, [...v].sort()]).sort());
+    const hit = this.known.get(field);
+    if (hit?.key === key) return hit.facet;
+    const facet = facetFor(this.pins ?? [], field, this.categoryLabelOf, this.selections);
+    this.known.set(field, { key, facet });
+    return facet;
+  }
 }
 
 /** An empty selection means "no opinion", which matches everything. */
@@ -159,7 +184,8 @@ export function describeSelection(
   for (const [field, keys] of selections) {
     const facet = facets.find((f) => f.field === field);
     const labels = [...keys].map(
-      (k) => facet?.values.find((v) => v.key === k)?.label ?? k
+      // Every kind switched off is kept as a key no pin has (layers.ts).
+      (k) => facet?.values.find((v) => v.key === k)?.label ?? (k === "__none" ? "none" : k)
     );
     parts.push(`${facet?.label ?? field}: ${labels.join(" or ")}`);
   }

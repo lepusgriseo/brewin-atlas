@@ -399,3 +399,24 @@ export const SEA_LANE_KIND: RouteKind = {
 export const ROUTE_KINDS: Record<string, RouteKind> = Object.fromEntries(
   [SEA_LANE_KIND, RAIL_KIND, POWER_KIND, OIL_KIND, GAS_KIND, CABLE_KIND].map((k) => [k.id, k])
 );
+
+/** A route's look for the layer panel: on land and under the sea where they differ, or a few of its routes' colours. */
+export function routeSwatch(kind: RouteKind, routes: Route[]): { colour: string; weight: number }[] {
+  const dark = isDark();
+  const blank: Route = { id: "", name: "", note: null, status: null, type: null, colour: "", parts: [], offshore: [] };
+  const out: { colour: string; weight: number }[] = [];
+  const add = (route: Route, offshore: boolean) => {
+    const style = kind.style(route, offshore, "normal", dark);
+    if (style.color && !out.some((o) => o.colour === style.color)) out.push({ colour: style.color, weight: style.weight ?? 2 });
+  };
+  // Kinds coloured by route (each cable its own) show the first few; the rest show land, then sea.
+  const own = kind.style({ ...blank, colour: "#123456" }, false, "normal", dark).color === "#123456";
+  if (own) {
+    for (const r of routes.slice(0, 40)) {
+      if (out.length < 3) add(r, false);
+    }
+  } else {
+    for (const offshore of [false, true]) add(blank, offshore);
+  }
+  return out;
+}

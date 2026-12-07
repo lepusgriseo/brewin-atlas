@@ -5,6 +5,7 @@ import { App, TFile, getAllTags } from "obsidian";
 
 import { makeRef, normalizeKey, sourceFromTag } from "./article";
 import { isoDate } from "./dates";
+import { DIGEST_TAG } from "./digest";
 import { EntityIndex } from "./entityIndex";
 import { BrewinAtlasSettings } from "./settings";
 import { Article, Entity, EntityKind, IntelSnapshot } from "./feedTypes";
@@ -82,6 +83,8 @@ export class FeedStore {
       const tags = (getAllTags(cache) ?? []).map((t) => t.replace(/^#/, ""));
 
       if (this.inFolder(file.path, this.settings.feedFolder)) {
+        // A digest is about the feed, not part of it.
+        if (tags.includes(DIGEST_TAG)) continue;
         articles.push(this.readArticle(file, fm, tags, malformed));
         continue;
       }
@@ -152,6 +155,7 @@ export class FeedStore {
       source,
       entities,
       tags,
+      topics: toStrings(fm.topics ?? fm.topic),
     };
   }
 }

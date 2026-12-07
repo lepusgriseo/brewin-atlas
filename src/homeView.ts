@@ -4,6 +4,7 @@
 
 import { setIcon } from "obsidian";
 import { CATEGORY_FIELD } from "./facets";
+import { GuideActions, renderGuide } from "./guide";
 import { CategoryStat, FieldGroupStat, HomeStats } from "./homeStats";
 
 export interface HomeViewEvents {
@@ -17,6 +18,13 @@ export interface HomeViewEvents {
   onOpenRelations: () => void;
   onOpenAnalytics: () => void;
   onOpenConnections: () => void;
+  /** A saved map view's chip. */
+  onOpenMapView: (name: string) => void;
+  onAddPlace: () => void;
+  /** The guide's Got it. */
+  onGuideDone: () => void;
+  /** "What each view is for". */
+  onGuide: () => void;
 }
 
 /** Figures the tiles show that are not about pins. */
@@ -25,6 +33,10 @@ export interface HomeExtras {
   notes: number;
   /** The note in front, which Connections is about. */
   activeNote: string | null;
+  /** The saved map views' names. */
+  mapViews: string[];
+  /** The guide has not been dismissed yet. */
+  guide: boolean;
 }
 
 export class HomeView {
@@ -33,29 +45,30 @@ export class HomeView {
     private events: HomeViewEvents
   ) {}
 
-  render(stats: HomeStats, rejectedCount: number, extras: HomeExtras): void {
+  /** With no `stats`, they are still being read: everything that needs none of them is drawn at once. */
+  render(stats: HomeStats | null, rejectedCount: number, extras: HomeExtras): void {
     this.el.empty();
 
     const hero = this.el.createDiv({ cls: "brewin-atlas-home-hero" });
     hero.createDiv({ cls: "brewin-atlas-home-kicker", text: "BREWIN ATLAS" });
     hero.createEl("h1", {
       cls: "brewin-atlas-home-total",
-      text: `${stats.total.toLocaleString()} ${stats.total === 1 ? "place" : "places"}`,
+      text: stats ? `${stats.total.toLocaleString()} ${stats.total === 1 ? "place" : "places"}` : "Reading your places…",
     });
     hero.createDiv({
       cls: "brewin-atlas-home-sub",
-      text: `and ${extras.notes.toLocaleString()} notes they relate to — mapped from the vault's own frontmatter.`,
+      text: !stats ? "The map fills in as they are read." : `and ${extras.notes.toLocaleString()} notes they relate to — mapped from the vault's own frontmatter.`,
     });
 
     // Search and the four views share the cards' gutters, so the page lines up down its edges.
     const launch = this.el.createDiv({ cls: "brewin-atlas-home-launch" });
     const search = launch.createEl("button", { cls: "brewin-atlas-search-box brewin-atlas-home-search" });
     setIcon(search.createSpan({ cls: "brewin-atlas-search-box-icon" }), "search");
-    search.createSpan({ cls: "brewin-atlas-search-box-text", text: "Find a place or topic…" });
+    search.createSpan({ cls: "brewin-atlas-search-box-text", text: "Search places, companies, articles…" });
     search.addEventListener("click", () => this.events.onSearch());
 
     const tiles = launch.createDiv({ cls: "brewin-atlas-home-tiles" });
-    this.tile(tiles, "map", "Map", `${stats.total.toLocaleString()} places`, () => this.events.onViewMap(), true);
+    this.tile(tiles, "map", "Map", stats ? `${stats.total.toLocaleString()} places` : "Where everything is", () => this.events.onViewMap(), true);
     this.tile(tiles, "git-fork", "Relations", "What connects to what", () => this.events.onOpenRelations());
     this.tile(tiles, "bar-chart-2", "Analytics", "Structure, gaps, links, news", () => this.events.onOpenAnalytics());
     this.tile(
@@ -65,6 +78,25 @@ export class HomeView {
       extras.activeNote ? `For ${extras.activeNote}` : "For the note in front",
       () => this.events.onOpenConnections()
     );
+
+    if (extras.guide) {
+      const card = launch.createDiv({ cls: "brewin-atlas-guide-card" });
+      const head = card.createDiv({ cls: "brewin-atlas-guide-top" });
+      head.createSpan({ cls: "brewin-atlas-guide-title", text: "New here? Five views, and what each is for" });
+      const done = head.createEl("button", { cls: "brewin-atlas-guide-done", text: "Got it" });
+      done.addEventListener("click", () => this.events.onGuideDone());
+      renderGuide(card, stats?.total ?? 1, this.guideActions());
+    }
+
+    if (extras.mapViews.length > 0) {
+      const row = launch.createDiv({ cls: "brewin-atlas-home-views" });
+      setIcon(row.createSpan({ cls: "brewin-atlas-home-views-icon" }), "bookmark");
+      for (const name of extras.mapViews) {
+        const chip = row.createEl("button", { cls: "brewin-atlas-view-chip", text: name });
+        chip.setAttr("aria-label", `Open the map at ${name}`);
+        chip.addEventListener("click", () => this.events.onOpenMapView(name));
+      }
+    }
 
     if (rejectedCount > 0) {
       // In the launcher's column, one sentence with its link inline.
@@ -80,10 +112,28 @@ export class HomeView {
       });
     }
 
+    if (!stats) return;
     const grid = this.el.createDiv({ cls: "brewin-atlas-home-grid" });
     this.renderCompositionCard(grid, stats.categories);
     this.renderGroupCard(grid, "Reach", "globe", stats.countries, "countries", "Country");
     this.renderGroupCard(grid, "Tracked", "scale", stats.commodities, "commodities", "Products");
+
+    if (!extras.guide) {
+      const foot = this.el.createDiv({ cls: "brewin-atlas-home-foot" });
+      const help = foot.createEl("button", { cls: "brewin-atlas-home-help", text: "What each view is for" });
+      help.addEventListener("click", () => this.events.onGuide());
+    }
+  }
+
+  private guideActions(): GuideActions {
+    return {
+      onAddPlace: () => this.events.onAddPlace(),
+      onSearch: () => this.events.onSearch(),
+      onMap: () => this.events.onViewMap(),
+      onRelations: () => this.events.onOpenRelations(),
+      onConnections: () => this.events.onOpenConnections(),
+      onAnalytics: () => this.events.onOpenAnalytics(),
+    };
   }
 
   private tile(parent: HTMLElement, icon: string, title: string, detail: string, onClick: () => void, primary = false): void {

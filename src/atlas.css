@@ -1066,13 +1066,13 @@
   min-width: 5rem;
 }
 
-.brewin-atlas-relations-focus .brewin-atlas-hops,
-.brewin-atlas-relations-focus .brewin-atlas-follow {
+.brewin-atlas-relations-header .brewin-atlas-hops,
+.brewin-atlas-relations-header .brewin-atlas-follow {
   flex: 0 0 auto;
   margin-top: 0;
 }
 
-.brewin-atlas-relations-focus .brewin-atlas-hops input[type="range"] {
+.brewin-atlas-relations-header .brewin-atlas-hops input[type="range"] {
   width: 5.5rem;
   flex: 0 0 auto;
 }
@@ -1208,7 +1208,7 @@
 
 .brewin-atlas-relations-node text {
   fill: var(--text-normal);
-  font-size: 11px;
+  font-size: var(--brewin-atlas-label, 11px);
   pointer-events: none;
   user-select: none;
   /* A halo, not a box: a thick background-coloured stroke drawn under the fill via paint-order,
@@ -2236,3 +2236,655 @@ body.is-phone .brewin-atlas-intel { padding-bottom: calc(var(--brewin-atlas-navb
 .leaflet-pane.brewin-atlas-route-pane { z-index: 390; }
 /* Multi-line settings that want the whole row. */
 .setting-item textarea.brewin-atlas-full-width { width: 100%; }
+
+/* ── Saved map views ──────────────────────────────────────────────────────────
+   Over the top of the map, from the zoom buttons to the right-hand edge. The strip itself lets
+   taps through; only its chips and its button take them. */
+.brewin-atlas-views {
+  position: absolute;
+  top: 0.6rem;
+  left: 3.4rem;
+  right: 0.6rem;
+  z-index: 10;
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.4rem;
+  pointer-events: none;
+}
+.brewin-atlas-view-chips {
+  display: flex;
+  gap: 0.4rem;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.brewin-atlas-view-chips::-webkit-scrollbar {
+  display: none;
+}
+.brewin-atlas .brewin-atlas-view-chip,
+.brewin-atlas .brewin-atlas-view-save {
+  flex: none;
+  height: 1.9rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 999px;
+  background: var(--background-primary);
+  box-shadow: none;
+  color: var(--text-normal);
+  font-size: var(--font-ui-smaller);
+  pointer-events: auto;
+  cursor: pointer;
+}
+.brewin-atlas .brewin-atlas-view-save {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.9rem;
+  padding: 0;
+  color: var(--text-muted);
+}
+.brewin-atlas .brewin-atlas-view-chip:hover,
+.brewin-atlas .brewin-atlas-view-save:hover {
+  border-color: var(--interactive-accent);
+}
+.brewin-atlas .brewin-atlas-view-save.is-on,
+.brewin-atlas .brewin-atlas-view-chip.is-on {
+  border-color: var(--interactive-accent);
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+.brewin-atlas-home-views {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+}
+.brewin-atlas-home-views-icon {
+  display: flex;
+  color: var(--text-muted);
+}
+body.is-phone .brewin-atlas .brewin-atlas-view-chip,
+body.is-phone .brewin-atlas .brewin-atlas-view-save {
+  height: 44px;
+  min-width: 44px;
+}
+
+/* ── The time slider ──────────────────────────────────────────────────────────
+   Along the bottom of the map, clear of Leaflet's attribution in the corner below it. */
+.brewin-atlas-time {
+  position: absolute;
+  left: 50%;
+  bottom: 1.8rem;
+  z-index: 10;
+  width: min(40rem, calc(100% - 1.2rem));
+  transform: translateX(-50%);
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  background: var(--background-primary);
+  box-shadow: var(--shadow-s);
+}
+.brewin-atlas-time-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.brewin-atlas .brewin-atlas-time-btn {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.brewin-atlas .brewin-atlas-time-btn:hover {
+  color: var(--text-normal);
+}
+.brewin-atlas-time-read {
+  flex: none;
+  min-width: 6.5rem;
+  line-height: 1.2;
+}
+.brewin-atlas-time-year {
+  font-size: var(--font-ui-larger, 1.25rem);
+  font-weight: var(--font-semibold);
+  font-variant-numeric: tabular-nums;
+}
+.brewin-atlas-time-count {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+}
+.brewin-atlas-time input.brewin-atlas-time-slider[type="range"] {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.brewin-atlas-time-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+}
+body.is-phone .brewin-atlas .brewin-atlas-time-btn {
+  width: 44px;
+  height: 44px;
+}
+/* On a phone the slider has a row to itself. Obsidian draws a range input's box as the track, so the room for a
+   finger is padding, kept clear of the track's colour. */
+body.is-phone .brewin-atlas-time-row {
+  flex-wrap: wrap;
+}
+body.is-phone .brewin-atlas-time-read {
+  flex: 1 1 auto;
+}
+body.is-phone .brewin-atlas-time input.brewin-atlas-time-slider[type="range"] {
+  order: 1;
+  flex: 1 1 100%;
+  box-sizing: content-box;
+  max-width: 100%;
+  padding: 20px 0;
+  background-clip: content-box;
+}
+body.is-phone .brewin-atlas-time-chips {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+/* ── The map offline ────────────────────────────────────────────────────────── */
+.brewin-atlas-offline-progress {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── The layer panel ────────────────────────────────────────────────────────── */
+.brewin-atlas-panel-tabs {
+  display: flex;
+  gap: 0.3rem;
+  margin: 0.5rem 0;
+}
+.brewin-atlas .brewin-atlas-panel-tab {
+  flex: 1 1 0;
+  height: 1.9rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 999px;
+  background: none;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  cursor: pointer;
+}
+.brewin-atlas .brewin-atlas-panel-tab.is-on {
+  border-color: var(--interactive-accent);
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+.brewin-atlas-layer-bar {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.6rem;
+}
+.brewin-atlas-layer-bar .brewin-atlas-clear {
+  margin-left: 0;
+}
+.brewin-atlas-layer-head {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.brewin-atlas-layer-head input[type="checkbox"] {
+  flex: none;
+  margin: 0;
+}
+.brewin-atlas .brewin-atlas-layer-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: auto;
+  padding: 0.2rem 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+  color: var(--text-normal);
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-semibold);
+  cursor: pointer;
+}
+.brewin-atlas-layer-icon {
+  display: flex;
+  color: var(--text-muted);
+}
+.brewin-atlas-layer-icon svg {
+  width: 1em;
+  height: 1em;
+}
+.brewin-atlas-layer-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.brewin-atlas-layer {
+  position: relative;
+  cursor: pointer;
+}
+.brewin-atlas-layer.is-off .brewin-atlas-row-label,
+.brewin-atlas-layer.is-off .brewin-atlas-row-swatch,
+.brewin-atlas-layer.is-off .brewin-atlas-layer-line {
+  opacity: 0.45;
+}
+.brewin-atlas-layer-line {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  width: 18px;
+  height: 18px;
+}
+.brewin-atlas-layer-stroke {
+  height: var(--brewin-atlas-stroke, 2px);
+  border-radius: 2px;
+  background: var(--brewin-atlas-swatch, var(--text-muted));
+}
+/* "only" takes the count's place while the pointer is on the row. A finger has no hover, so on a phone the
+   kind's own switch and All off do the job. */
+.brewin-atlas .brewin-atlas-layer-only {
+  display: none;
+  height: auto;
+  padding: 0 0.3rem;
+  border: none;
+  background: none;
+  box-shadow: none;
+  color: var(--text-accent);
+  font-size: var(--font-ui-smaller);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .brewin-atlas-layer:hover .brewin-atlas-layer-only,
+  .brewin-atlas-layer:focus-within .brewin-atlas-layer-only {
+    display: inline-flex;
+  }
+}
+.brewin-atlas-legend-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.3rem;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+.brewin-atlas-legend-mark {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+}
+.brewin-atlas-legend-cluster {
+  width: 26px;
+  height: 26px;
+}
+.brewin-atlas-legend-cluster span {
+  background: var(--text-muted);
+}
+.brewin-atlas-legend-hub {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--interactive-accent);
+  transform: rotate(45deg);
+}
+.brewin-atlas-legend-line {
+  width: 28px;
+  border-top: 3px solid var(--text-muted);
+}
+.brewin-atlas-legend-line.is-dashed {
+  border-top-style: dashed;
+  opacity: 0.7;
+}
+body.is-phone .brewin-atlas .brewin-atlas-panel-tab,
+body.is-phone .brewin-atlas .brewin-atlas-layer-name {
+  min-height: 44px;
+}
+@media (pointer: coarse) {
+  .brewin-atlas-layer-head input[type="checkbox"] {
+    width: 1.15rem;
+    height: 1.15rem;
+  }
+}
+
+/* Some of a family on: a bar, where Obsidian would draw an empty box. */
+.brewin-atlas-layer-head input[type="checkbox"]:indeterminate {
+  position: relative;
+  border-color: var(--interactive-accent);
+}
+.brewin-atlas-layer-head input[type="checkbox"]:indeterminate::after {
+  content: "";
+  position: absolute;
+  inset: 40% 18%;
+  width: auto;
+  height: auto;
+  background: var(--interactive-accent);
+  mask: none;
+  -webkit-mask: none;
+}
+body.is-phone .brewin-atlas .brewin-atlas-layer {
+  min-height: 44px;
+}
+
+/* ── The search box ─────────────────────────────────────────────────────────── */
+.brewin-atlas-find-scopes {
+  display: flex;
+  gap: 0.4rem;
+  padding: 0.5rem 0.75rem;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+.brewin-atlas-find .brewin-atlas-find-scope {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 1.9rem;
+  padding: 0 0.7rem;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 999px;
+  background: none;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  cursor: pointer;
+}
+.brewin-atlas-find .brewin-atlas-find-scope.is-on {
+  border-color: var(--interactive-accent);
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+.brewin-atlas-find-count {
+  opacity: 0.75;
+  font-variant-numeric: tabular-nums;
+}
+.brewin-atlas-find .brewin-atlas-search-text {
+  flex: 1 1 auto;
+}
+.brewin-atlas-find-all {
+  color: var(--text-accent);
+}
+.brewin-atlas-find .brewin-atlas-find-places {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  height: 1.8rem;
+  padding: 0 0.6rem;
+  border-radius: 999px;
+  font-size: var(--font-ui-smaller);
+}
+.brewin-atlas-find-places span {
+  display: flex;
+}
+.brewin-atlas-find-places svg {
+  width: 0.95em;
+  height: 0.95em;
+}
+body.is-phone .brewin-atlas-find .brewin-atlas-find-scope,
+body.is-phone .brewin-atlas-find .brewin-atlas-find-places {
+  height: 44px;
+  min-width: 44px;
+}
+
+/* ── The guide ──────────────────────────────────────────────────────────────── */
+.brewin-atlas-guide-card {
+  margin-bottom: 1rem;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--interactive-accent);
+  border-radius: var(--radius-l);
+  background: var(--background-secondary);
+}
+.brewin-atlas-guide-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.3rem;
+}
+.brewin-atlas-guide-title,
+.brewin-atlas-guide-name {
+  font-weight: var(--font-semibold);
+  color: var(--text-normal);
+}
+.brewin-atlas-guide-first {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem 0;
+}
+.brewin-atlas-guide-first .brewin-atlas-guide-text {
+  flex: 1 1 14rem;
+}
+.brewin-atlas-guide-row {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.55rem 0;
+  border-top: 1px solid var(--background-modifier-border);
+}
+.brewin-atlas-guide-icon {
+  display: flex;
+  flex: none;
+  color: var(--text-accent);
+}
+.brewin-atlas-guide-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.brewin-atlas-guide-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.6rem;
+}
+.brewin-atlas-guide-asks {
+  color: var(--text-accent);
+}
+.brewin-atlas-guide-text {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  line-height: 1.45;
+}
+.brewin-atlas-guide-row .brewin-atlas-guide-go {
+  flex: none;
+  width: 2.2rem;
+  height: 2.2rem;
+  padding: 0;
+}
+.brewin-atlas-home-foot {
+  padding: 0 1.5rem 2rem;
+  text-align: center;
+}
+.brewin-atlas .brewin-atlas-home-help {
+  border: none;
+  background: none;
+  box-shadow: none;
+  color: var(--text-muted);
+  text-decoration: underline;
+  cursor: pointer;
+}
+body.is-phone .brewin-atlas-guide-row .brewin-atlas-guide-go {
+  width: 44px;
+  height: 44px;
+}
+body.is-phone .brewin-atlas .brewin-atlas-guide-done,
+body.is-phone .brewin-atlas .brewin-atlas-home-help {
+  min-height: 44px;
+}
+
+/* ── The phone pass ─────────────────────────────────────────────────────────── */
+/* Leaflet brings its own font and link colour, which made a card look like another app's. */
+.brewin-atlas .leaflet-container {
+  font-family: var(--font-interface);
+}
+.brewin-atlas-popup .brewin-atlas-popup-title {
+  color: var(--link-color);
+}
+.brewin-atlas .brewin-atlas-home-tile {
+  justify-content: flex-start;
+}
+@media (max-width: 700px) {
+  /* Two rows: where you are, then how much of it to show. */
+  .brewin-atlas .brewin-atlas-relations-header {
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+  .brewin-atlas-relations-header .brewin-atlas-header-spacer {
+    display: none;
+  }
+  .brewin-atlas-relations-header .brewin-atlas-header-btn {
+    order: 5;
+  }
+  .brewin-atlas-relations-header > .brewin-atlas-header-brand ~ .brewin-atlas-header-btn:nth-of-type(-n + 2) {
+    order: 1;
+  }
+  .brewin-atlas-relations-header .brewin-atlas-relations-focus {
+    order: 2;
+    flex: 1 1 calc(100% - 4 * 2.75rem - 2rem);
+    min-width: 5rem;
+  }
+  .brewin-atlas-relations-header .brewin-atlas-header-btn.brewin-atlas-first-row {
+    order: 3;
+  }
+  .brewin-atlas-relations-header .brewin-atlas-hops {
+    order: 4;
+    flex: 1 1 9rem;
+  }
+  .brewin-atlas-relations-header .brewin-atlas-hops input[type="range"] {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 4rem;
+  }
+  /* A title over its explanation: beside it, each had half a line. */
+  .brewin-atlas-intel .brewin-atlas-intel-section-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.1rem;
+  }
+  .brewin-atlas-intel .brewin-atlas-intel-section-sub {
+    margin-left: 0;
+  }
+  .brewin-atlas-analytics-body {
+    padding-top: 0.75rem;
+  }
+  .brewin-atlas-intel .brewin-atlas-analytics-scope {
+    padding: 0 0 0.75rem;
+  }
+  .brewin-atlas-intel .brewin-atlas-analytics-scope .brewin-atlas-intel-row-meta {
+    margin-left: 0;
+    text-align: left;
+    flex: 1 1 auto;
+  }
+  /* A row with chips is its name and count, then the chips under them. */
+  .brewin-atlas-intel .brewin-atlas-intel-row {
+    flex-wrap: wrap;
+  }
+  .brewin-atlas-intel-row > .brewin-atlas-intel-chips {
+    flex: 1 1 100%;
+  }
+  .brewin-atlas-intel-row > .brewin-atlas-folder-name {
+    flex: 1 1 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 0.4rem;
+  }
+}
+/* Pinching zooms, and the buttons stood where a card opens. */
+body.is-phone .brewin-atlas .leaflet-control-zoom {
+  display: none;
+}
+body.is-phone .brewin-atlas-popup .brewin-atlas-popup-actions button {
+  height: 44px;
+}
+body.is-phone .brewin-atlas-popup a.leaflet-popup-close-button {
+  width: 44px;
+  height: 44px;
+  line-height: 44px;
+}
+body.is-phone .brewin-atlas-popup .brewin-atlas-popup-title {
+  padding: 0.3rem 2rem 0.3rem 0;
+}
+body.is-phone .brewin-atlas-popup-values a {
+  display: inline-block;
+  padding: 0.3rem 0;
+}
+body.is-phone .brewin-atlas-home-notice a {
+  display: inline-block;
+  padding: 0.6rem 0;
+}
+body.is-phone .brewin-atlas-layer-head {
+  min-height: 44px;
+}
+body.is-phone .brewin-atlas-layer-head input[type="checkbox"] {
+  margin: 12px 8px 12px 0;
+}
+body.is-phone .brewin-atlas-intel-row {
+  min-height: 44px;
+  align-items: center;
+}
+body.is-phone .brewin-atlas-intel a.brewin-atlas-intel-row-name,
+body.is-phone .brewin-atlas-intel a.brewin-atlas-intel-article-title {
+  display: inline-block;
+  padding: 0.6rem 0;
+}
+body.is-phone .brewin-atlas-intel .brewin-atlas-intel-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 0.7rem;
+}
+body.is-phone .brewin-atlas-analytics .brewin-atlas-pair-link,
+body.is-phone .brewin-atlas-intel .brewin-atlas-intel-copy {
+  min-height: 44px;
+  padding: 0 1rem;
+}
+
+body.is-phone .brewin-atlas-intel .brewin-atlas-analytics-pair {
+  align-items: stretch;
+}
+body.is-phone .brewin-atlas-intel .brewin-atlas-pair-meta {
+  margin-left: 0;
+  text-align: left;
+}
+/* One line that slides, where two took a tenth of the screen. */
+body.is-phone .brewin-atlas .brewin-atlas-status {
+  flex-wrap: nowrap;
+  align-items: center;
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: none;
+}
+body.is-phone .brewin-atlas .brewin-atlas-status > * {
+  flex: none;
+}
+/* Height on a range input is painted as its track: the room to grab it is padding instead. */
+@media (pointer: coarse) {
+  .brewin-atlas .brewin-atlas-hops input[type="range"],
+  .brewin-atlas .brewin-atlas-relations-spacing input[type="range"] {
+    box-sizing: content-box;
+    height: 4px;
+    padding: 18px 0;
+    background-clip: content-box;
+  }
+}

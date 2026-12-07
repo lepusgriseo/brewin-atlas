@@ -8,6 +8,8 @@ import { EntityKind } from "./feedTypes";
 import { TrendOptions } from "./trends";
 import { CONNECTIONS_DEFAULTS, ConnectionsSettings } from "./connections/settings";
 import { PathOptions } from "./connections/types";
+import { TIME_FIELD_DEFAULTS, TimeFields } from "./timeline";
+import { SavedMapView, cleanViews } from "./mapViews";
 
 /** A bookmarked relations-view state: focus + hop count + spacing + hidden fields, named. */
 export interface SavedRelationsView {
@@ -152,6 +154,11 @@ export interface BrewinAtlasSettings {
    * fetched through `requestUrl` rather than a plain <img> that cannot set headers.
    */
   tileUserAgent: string;
+  /** Keep the tiles looked at on this device, up to this many megabytes. */
+  tileCache: boolean;
+  tileCacheMb: number;
+  /** The user says their tile server allows saving whole areas. Never enough for OpenStreetMap's own (tiles.ts). */
+  tileSaving: boolean;
   skeletonEnabled: boolean;
   /**
    * Each kind of route drawn under the pins, by kind id (see ROUTE_LAYER_DEFAULTS): shown or not, and the GeoJSON
@@ -180,6 +187,19 @@ export interface BrewinAtlasSettings {
   // ── Home ───────────────────────────────────────────────────────────────────
   /** Land on the stats homepage when the view opens, rather than straight on the map. */
   showHomeOnOpen: boolean;
+
+  // ── Saved map views ────────────────────────────────────────────────────────
+  /** Named layer sets and areas, in the order their chips are shown. */
+  mapViews: SavedMapView[];
+  /** Show the saved views' chips over the map; the home screen always lists them. */
+  mapViewChips: boolean;
+
+  // ── Time slider ────────────────────────────────────────────────────────────
+  timeSlider: boolean;
+  /** Families of layers (layers.ts) switched off altogether: false leaves their pins and routes out. */
+  layerFamilies: Record<string, boolean>;
+  /** The properties that say when a place began and ended, first match wins. */
+  timeFields: TimeFields;
 
   // ── Relations view ─────────────────────────────────────────────────────────
   /** Last-used ring count, remembered independently of the map's own hop filter. */
@@ -219,6 +239,12 @@ export interface BrewinAtlasSettings {
   briefingDays: number;
   /** How many articles the feed section shows before asking. */
   feedRows: number;
+  /** Where feed digests are written. Blank means a Digests folder inside the feed folder. */
+  digestFolder: string;
+  /** Write last week's digest when Obsidian opens, if the week had articles and it isn't written yet. */
+  digestAuto: boolean;
+  /** The guide to the five views has been dismissed. */
+  guideSeen: boolean;
   script: ScriptConfig;
 
   /**
@@ -336,6 +362,9 @@ export const DEFAULT_SETTINGS: BrewinAtlasSettings = {
   tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
   tileAttribution: "© OpenStreetMap contributors",
   tileUserAgent: "BrewinAtlas (Obsidian plugin; +https://github.com/lepusgriseo/brewin-atlas)",
+  tileCache: true,
+  tileCacheMb: 100,
+  tileSaving: false,
   skeletonEnabled: true,
   routeLayers: routeLayerDefaults(),
   clusterEnabled: true,
@@ -346,6 +375,13 @@ export const DEFAULT_SETTINGS: BrewinAtlasSettings = {
   legacyPluginsKept: false,
 
   showHomeOnOpen: true,
+
+  mapViews: [],
+  mapViewChips: true,
+
+  timeSlider: true,
+  layerFamilies: {},
+  timeFields: { start: [...TIME_FIELD_DEFAULTS.start], end: [...TIME_FIELD_DEFAULTS.end] },
 
   relationsHops: 2,
   relationsFollowActive: false,
@@ -382,6 +418,9 @@ export const DEFAULT_SETTINGS: BrewinAtlasSettings = {
   quietAfterDays: 21,
   briefingDays: 14,
   feedRows: 12,
+  digestFolder: "",
+  digestAuto: false,
+  guideSeen: false,
 
   // Your own article-digest script, run on the desktop app. Not shipped with the plugin, so off by default.
   script: {
@@ -476,6 +515,26 @@ export function migrateSettings(
   delete legacy.lastZoom;
   // Dragging pins was removed outright after pans that clipped a pin moved two data centres.
   delete legacy.dragToMove;
+  merged.mapViews = cleanViews(loaded?.mapViews);
+  merged.mapViewChips = loaded?.mapViewChips !== false;
+  // Someone who already has settings already knows the views.
+  merged.guideSeen = loaded ? loaded.guideSeen !== false : false;
+  merged.digestAuto = loaded?.digestAuto === true;
+  merged.digestFolder = typeof loaded?.digestFolder === "string" ? loaded.digestFolder : "";
+  merged.tileCache = loaded?.tileCache !== false;
+  merged.tileCacheMb = Number.isFinite(loaded?.tileCacheMb) ? Math.max(10, Math.min(2000, loaded!.tileCacheMb!)) : DEFAULT_SETTINGS.tileCacheMb;
+  merged.tileSaving = loaded?.tileSaving === true;
+  // Only the ones that are off are worth keeping.
+  merged.layerFamilies = Object.fromEntries(Object.entries(loaded?.layerFamilies ?? {}).filter(([, on]) => on === false));
+  merged.timeSlider = loaded?.timeSlider !== false;
+  const list = (v: unknown, fallback: string[]) => {
+    const names = Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x.trim() !== "") : [];
+    return names.length > 0 ? names : [...fallback];
+  };
+  merged.timeFields = {
+    start: list(loaded?.timeFields?.start, TIME_FIELD_DEFAULTS.start),
+    end: list(loaded?.timeFields?.end, TIME_FIELD_DEFAULTS.end),
+  };
   merged.settingsVersion = SETTINGS_VERSION;
   return merged;
 }

@@ -4,26 +4,32 @@
 import { Debouncer, ItemView, Menu, Notice, Platform, setIcon, TFile, WorkspaceLeaf, debounce } from "obsidian";
 import * as L from "leaflet";
 
-import { categoryLabel } from "./categories";
+import { FALLBACK_CATEGORY, categoryLabel } from "./categories";
 import { formatCoord } from "./coords";
-import { buildFacetsFor, emptyFilterState, toggleSelection } from "./facets";
+import { FacetCache, emptyFilterState, toggleSelection } from "./facets";
 import { applyFilters, isFiltering } from "./filter";
 import { focusCandidates } from "./graph";
 import { FilterPanel } from "./filterPanel";
 import { HomeView } from "./homeView";
-import { computeHomeStats } from "./homeStats";
+import { cleanHomeStats, computeHomeStats } from "./homeStats";
 import { HubLayer } from "./hubLayer";
-import { buildHubs, connectionsToDraw, spokeCount } from "./hubs";
-import { ROUTE_KINDS, RouteKind, RouteLayer } from "./routeLayer";
+import { Hub, buildHubs, connectionsToDraw, hubsOfPin, spokeCount } from "./hubs";
+import { chooseKinds, routeShown, switchKinds } from "./layers";
+import { ROUTE_KINDS, RouteKind, RouteLayer, routeSwatch } from "./routeLayer";
 import { ROUTE_FIELDS, Route, routesNamedBy } from "./routes";
 import { ROUTE_LAYERS } from "./settings";
 import type BrewinAtlasPlugin from "./main";
 import { whenShown } from "./visibility";
+import { MapNow, SavedMapView, captureView, isShowing, moveView, putView, renameView, stateOf } from "./mapViews";
 import { NotePickerModal } from "./notePickerModal";
+import { SaveViewModal } from "./relationsModals";
 import { PinLayer } from "./pinLayer";
 import { SkeletonLayer } from "./skeleton";
+import { OfflineModal } from "./areaSaver";
 import { AtlasTileLayer } from "./tileLayer";
-import { Coord, Facet, FilterState, LinkGraph, Pin } from "./types";
+import { TimeBar } from "./timeBar";
+import { TimeFilter, TimeIndex, buildTimeIndex } from "./timeline";
+import { Coord, FilterState, LinkGraph, Pin } from "./types";
 
 type ViewMode = "home" | "map";
 
@@ -43,6 +49,8 @@ export const ATLAS_VIEW_TYPE = "brewin-atlas-map";
 
 const WORLD_CENTRE: L.LatLngExpression = [25, 10];
 const WORLD_ZOOM = 2;
+/** A filtered map with more places than this is still a map of everything, and draws no connections of its own accord. */
+const NARROWED = 2000;
 /** Stands in for the relations graph when no filter on screen reads it. */
 const NO_GRAPH: LinkGraph = { nodes: new Map(), adjacency: new Map(), degree: new Map() };
 /** Close enough to read a city's pins apart, when search lands on one. */
@@ -78,7 +86,8 @@ export class AtlasMapView extends ItemView {
   private statusEl: HTMLElement | null = null;
   private state: FilterState;
   /** The last facet counts, and what they were counted from. */
-  private facetCache: { pins: Pin[]; key: string; fields: string[]; facets: Facet[] } | null = null;
+  private facets = new FacetCache((id) => categoryLabel(id, this.plugin.settings.categories));
+  private hubCache: { pins: Pin[]; key: string; hubs: Hub[] } | null = null;
   private hubSpokes = 0;
   /** Pins the filters currently let through, and the hop filter's own highlight. */
   private visible: Pin[] = [];
@@ -105,6 +114,15 @@ export class AtlasMapView extends ItemView {
   private placing: Placing | null = null;
   private placingMarker: L.Marker | null = null;
   private placingEl: HTMLElement | null = null;
+
+  /** The saved views' chips, over the top of the map. */
+  private viewsEl: HTMLElement | null = null;
+
+  // ── The time slider ────────────────────────────────────────────────────────
+  private timeBar: TimeBar | null = null;
+  /** The pins' dates, and the pins and property names they were read from. */
+  private timeIndex: { index: TimeIndex; fields: string } | null = null;
+  private timeFrame: number | null = null;
 
   // ── Home ───────────────────────────────────────────────────────────────────
   private mode: ViewMode;
@@ -158,6 +176,14 @@ export class AtlasMapView extends ItemView {
       onOpenRelations: () => void this.plugin.activateRelationsView(),
       onOpenAnalytics: () => void this.plugin.activateAnalyticsView(),
       onOpenConnections: () => void this.plugin.connections.activateConnections(),
+      onOpenMapView: (name) => this.openSavedView(name),
+      onAddPlace: () => void this.plugin.addPlace(),
+      onGuideDone: () => {
+        this.plugin.settings.guideSeen = true;
+        void this.plugin.saveSettings();
+        this.refresh();
+      },
+      onGuide: () => this.plugin.openGuide(),
     });
 
     const body = root.createDiv({ cls: "brewin-atlas-body" });
@@ -171,6 +197,11 @@ export class AtlasMapView extends ItemView {
     // map and never the filter sidebar beside it.
     const wrap = body.createDiv({ cls: "brewin-atlas-map-wrap" });
     const mapEl = wrap.createDiv({ cls: "brewin-atlas-map" });
+    this.viewsEl = wrap.createDiv({ cls: "brewin-atlas-views" });
+    this.timeBar = new TimeBar(wrap.createDiv({ cls: "brewin-atlas-time" }), {
+      onChange: (time, settled) => this.setTime(time, settled),
+      onClose: () => this.setTime(undefined, true),
+    });
     this.placingEl = wrap.createDiv({ cls: "brewin-atlas-placing is-hidden" });
     this.statusEl = root.createDiv({ cls: "brewin-atlas-status" });
 
@@ -180,7 +211,8 @@ export class AtlasMapView extends ItemView {
         this.refresh();
       },
       onClear: () => {
-        this.state = emptyFilterState(this.plugin.settings.defaultHops);
+        // The time slider has its own close button, so clearing the filters leaves the year alone.
+        this.state = { ...emptyFilterState(this.plugin.settings.defaultHops), time: this.state.time };
         this.refresh();
       },
       onFocusChange: (path) => {
@@ -199,7 +231,16 @@ export class AtlasMapView extends ItemView {
       routeLayers: () =>
         this.routeSets
           .filter((set) => set.routes.length > 0)
-          .map((set) => ({ id: set.id, label: set.label, on: set.enabled() })),
+          .map((set) => ({ id: set.id, label: set.label, on: set.enabled(), count: set.routes.length, swatch: routeSwatch(ROUTE_KINDS[set.id], set.routes) })),
+      onKinds: (kinds, on) => {
+        this.state = switchKinds(this.state, this.allKinds(), kinds, on, this.plugin.settings.startEmpty);
+        this.refresh();
+      },
+      onOnlyKinds: (kinds) => {
+        const all = this.allKinds();
+        this.state = chooseKinds(this.state, all, new Set(kinds ?? all));
+        this.refresh();
+      },
       onShowAll: (on) => {
         this.state = { ...this.state, showAll: on };
         this.refresh();
@@ -210,6 +251,7 @@ export class AtlasMapView extends ItemView {
         own.enabled = on;
         void this.plugin.saveSettings();
         void this.syncRoutes();
+        this.panel?.refreshLayers();
       },
     });
 
@@ -245,7 +287,7 @@ export class AtlasMapView extends ItemView {
       const set: RouteSet = {
         id: kind.id,
         label,
-        enabled: () => own()?.enabled ?? false,
+        enabled: () => (own()?.enabled ?? false) && routeShown(kind.id, this.plugin.settings.layerFamilies),
         path: () => own()?.path ?? "",
         routes: [],
         drawn: -1,
@@ -295,6 +337,7 @@ export class AtlasMapView extends ItemView {
     this.map.on("zoomend", () => this.pinLayer?.render(this.visible, this.selected));
     // Only the pins near the view are drawn; a pan far enough draws the ones it brings in.
     this.map.on("moveend", () => this.pinLayer?.followView());
+    this.map.on("moveend", () => this.lightViewChips());
     this.map.on("contextmenu", (e: L.LeafletMouseEvent) => this.showMapMenu(e));
     // While placing, a tap on the map moves the marker. (Otherwise a tap on empty map closes the
     // open card, and closing the card is what lets go of the selected pin.)
@@ -352,6 +395,10 @@ export class AtlasMapView extends ItemView {
     this.placing = null;
     this.placingMarker = null;
     this.placingEl = null;
+    this.viewsEl = null;
+    this.timeBar?.destroy();
+    this.timeBar = null;
+    if (this.timeFrame !== null) window.cancelAnimationFrame(this.timeFrame);
     this.home = null;
     this.homeEl = null;
     this.bodyEl = null;
@@ -384,8 +431,8 @@ export class AtlasMapView extends ItemView {
     // every topic, the same one the home screen and the command palette open.
     const search = header.createEl("button", { cls: "brewin-atlas-search-box" });
     setIcon(search.createSpan({ cls: "brewin-atlas-search-box-icon" }), "search");
-    search.createSpan({ cls: "brewin-atlas-search-box-text", text: "Find a place or topic…" });
-    search.setAttr("aria-label", "Find a place or topic");
+    search.createSpan({ cls: "brewin-atlas-search-box-text", text: "Search places, companies, articles…" });
+    search.setAttr("aria-label", "Search places, companies, articles and topics");
     search.addEventListener("click", () => this.plugin.openSearch());
     this.headerSearch = search;
     this.headerSpacer = header.createDiv({ cls: "brewin-atlas-header-spacer" });
@@ -400,8 +447,8 @@ export class AtlasMapView extends ItemView {
     // where the panel is a normal, always-visible sidebar) and only in map mode, where the panel
     // exists at all.
     this.panelToggleBtn = header.createEl("button", { cls: "brewin-atlas-header-btn brewin-atlas-panel-toggle" });
-    setIcon(this.panelToggleBtn, "sliders-horizontal");
-    this.panelToggleBtn.setAttr("aria-label", "Filters");
+    setIcon(this.panelToggleBtn, "layers");
+    this.panelToggleBtn.setAttr("aria-label", "Layers and filters");
     this.panelToggleBtn.addEventListener("click", () => this.togglePanel());
 
     this.homeBtn = header.createEl("button", { cls: "brewin-atlas-header-btn" });
@@ -420,13 +467,23 @@ export class AtlasMapView extends ItemView {
     this.setMode("home");
   }
 
+  showMap(): void {
+    this.setMode("map");
+  }
+
   private setMode(mode: ViewMode): void {
     this.mode = mode;
     this.applyMode();
     if (mode === "home") this.renderHome();
     // Leaving `display:none` changes the map container's size; Leaflet needs telling explicitly
     // rather than waiting on the resize observer, so the tiles are correct on the very first frame.
-    if (mode === "map") window.requestAnimationFrame(() => this.map?.invalidateSize());
+    if (mode === "map") {
+      if (this.mapStale) {
+        this.map?.invalidateSize({ animate: false });
+        this.refresh();
+      }
+      window.requestAnimationFrame(() => this.map?.invalidateSize());
+    }
   }
 
   private applyMode(): void {
@@ -447,16 +504,43 @@ export class AtlasMapView extends ItemView {
     }
   }
 
-  /** Recompute and redraw the homepage from the current snapshot. Cheap — same data the map uses. */
+  private static readonly HOME_KEY = "brewin-atlas-home";
+
+  /** Recompute and redraw the homepage from the current snapshot; until there is one, with last time's figures. */
   private renderHome(): void {
     if (!this.home) return;
     const s = this.plugin.settings;
+    const extras = {
+      activeNote: this.app.workspace.getActiveFile()?.basename ?? null,
+      mapViews: s.mapViews.map((v) => v.name),
+      guide: !s.guideSeen,
+    };
+    if (!this.plugin.store.isReady()) {
+      const saved = this.app.loadLocalStorage(AtlasMapView.HOME_KEY) as { stats?: unknown; notes?: unknown } | null;
+      this.home.render(cleanHomeStats(saved?.stats), 0, { ...extras, notes: Number(saved?.notes) || 0 });
+      this.waitForPlaces();
+      return;
+    }
     const snapshot = this.plugin.store.snapshot();
     const stats = computeHomeStats(snapshot.pins, s.categories);
     // A file count, not the relations graph's node count: building that graph to print one number
     // on the home screen made opening the Atlas wait for it.
     const notes = this.plugin.worldNoteCount();
-    this.home.render(stats, snapshot.rejected.length, { notes, activeNote: this.app.workspace.getActiveFile()?.basename ?? null });
+    this.app.saveLocalStorage(AtlasMapView.HOME_KEY, { stats, notes });
+    this.home.render(stats, snapshot.rejected.length, { ...extras, notes });
+  }
+
+  /** The places are read in the background, and the view drawn when they have been. */
+  private waiting = false;
+
+  private waitForPlaces(): void {
+    if (this.waiting) return;
+    this.waiting = true;
+    if (this.visible.length === 0 && this.statusEl) this.statusEl.setText("Reading your places…");
+    void this.plugin.store.prepare().then(() => {
+      this.waiting = false;
+      if (this.map) this.refresh();
+    });
   }
 
   private addTiles(): void {
@@ -464,6 +548,7 @@ export class AtlasMapView extends ItemView {
     const s = this.plugin.settings;
     this.tiles = new AtlasTileLayer(s.tileUrl, {
       userAgent: s.tileUserAgent,
+      store: s.tileCache ? this.plugin.tiles : null,
       attribution: s.tileAttribution,
       maxZoom: 19,
       // Leaflet keeps a lower-zoom tile visible under a loading one; keeping that on means a
@@ -473,10 +558,23 @@ export class AtlasMapView extends ItemView {
     this.tiles.addTo(this.map);
   }
 
+  /** The map has changed while the home screen was in front of it. */
+  private mapStale = true;
+
   /** Rebuild everything from the store. Cheap enough to call on any vault change. */
   refresh(): void {
-    if (this.mode === "home") this.renderHome();
     if (!this.pinLayer) return;
+    // Nothing is drawn on a map nobody can see; it is drawn when it is shown.
+    if (this.mode === "home") {
+      this.mapStale = true;
+      this.renderHome();
+      return;
+    }
+    if (!this.plugin.store.isReady()) {
+      this.waitForPlaces();
+      return;
+    }
+    this.mapStale = false;
     const s = this.plugin.settings;
     const snapshot = this.plugin.store.snapshot();
     // The relations graph spans every note in the world folders — about 62,000 — and only the
@@ -492,6 +590,7 @@ export class AtlasMapView extends ItemView {
       activePath: this.app.workspace.getActiveFile()?.path ?? null,
       hubCutoff: s.hubCutoff,
       requireChoice: s.startEmpty,
+      timeIndex: this.state.time ? this.dates(snapshot.pins) : undefined,
     });
     this.visible = visible;
     this.filterHighlight = highlighted;
@@ -503,22 +602,267 @@ export class AtlasMapView extends ItemView {
     void this.syncRoutes();
     this.lightRoutes();
 
-    // Counting every facet value over a quarter-million pins takes about 0.3 s; a refresh that changes neither
-    // the pins nor the selections (a route switch, Show all pins, a pin's card) reuses the last count.
-    const facetKey = JSON.stringify([...this.state.selections].map(([f, v]) => [f, [...v].sort()]).sort());
-    if (this.facetCache?.pins !== snapshot.pins || this.facetCache.key !== facetKey || this.facetCache.fields !== s.facetFields) {
-      this.facetCache = {
-        pins: snapshot.pins,
-        key: facetKey,
-        fields: s.facetFields,
-        facets: buildFacetsFor(snapshot.pins, s.facetFields, (id) => categoryLabel(id, s.categories), this.state.selections),
-      };
-    }
-    const facets = this.facetCache.facets;
+    this.facets.set(snapshot.pins, this.state.selections);
     this.panel?.setShown(visible.length);
-    this.panel?.render(facets, this.state, this.focusTitle(), visible.length);
+    this.panel?.render(this.facets, this.state, this.focusTitle(), visible.length);
 
     this.setStatus(visible.length, snapshot.pins.length, snapshot.rejected.length);
+    this.renderViewChips();
+    this.timeBar?.set(this.state.time ? this.dates(snapshot.pins) : null, this.state.time);
+    this.timeBar?.setCount(visible.length);
+  }
+
+  /** Every kind a pin can have, including pins with none. */
+  private allKinds(): string[] {
+    return [...this.plugin.settings.categories.map((c) => c.id), FALLBACK_CATEGORY];
+  }
+
+  // ── The time slider ────────────────────────────────────────────────────
+
+  /** The pins' dates, read again only when the pins or the date properties have changed. */
+  private dates(pins: Pin[]): TimeIndex {
+    const fields = this.plugin.settings.timeFields;
+    const key = JSON.stringify(fields);
+    if (this.timeIndex?.index.pins !== pins || this.timeIndex.fields !== key) {
+      this.timeIndex = { index: buildTimeIndex(pins, fields, new Date().getFullYear()), fields: key };
+    }
+    return this.timeIndex.index;
+  }
+
+  private toggleTime(): void {
+    if (this.state.time) {
+      this.setTime(undefined, true);
+      return;
+    }
+    if (this.dates(this.plugin.store.snapshot().pins).dated === 0) {
+      const { start } = this.plugin.settings.timeFields;
+      new Notice(`No place has a date yet. Give one a property such as ${start.slice(0, 2).join(" or ")}, with a year.`);
+      return;
+    }
+    this.setTime({ year: new Date().getFullYear(), mode: "standing", undated: false }, true);
+  }
+
+  /**
+   * Set the map's year, or take the slider away. While it is moving only the pins are redrawn, once a frame: the
+   * panel, the connections and the routes catch up when it stops.
+   */
+  private setTime(time: TimeFilter | undefined, settled: boolean): void {
+    this.state = { ...this.state, time };
+    if (this.timeFrame !== null) window.cancelAnimationFrame(this.timeFrame);
+    this.timeFrame = null;
+    if (settled || !time) {
+      this.refresh();
+      return;
+    }
+    const pins = this.plugin.store.snapshot().pins;
+    const index = this.dates(pins);
+    this.timeBar?.set(index, time);
+    this.timeFrame = window.requestAnimationFrame(() => {
+      this.timeFrame = null;
+      const needsGraph = this.state.focusPath !== null;
+      const { visible } = applyFilters({
+        pins,
+        graph: needsGraph ? this.plugin.graph() : NO_GRAPH,
+        state: { ...this.state, followActive: false },
+        activePath: null,
+        hubCutoff: this.plugin.settings.hubCutoff,
+        requireChoice: this.plugin.settings.startEmpty,
+        timeIndex: index,
+      });
+      this.visible = visible;
+      this.pinLayer?.render(visible, this.selected);
+      this.timeBar?.setCount(visible.length);
+    });
+  }
+
+  // ── Saved views ────────────────────────────────────────────────────────
+
+  private mapNow(): MapNow | null {
+    if (!this.map) return null;
+    const c = this.map.getCenter();
+    const b = this.map.getBounds();
+    return {
+      state: this.state,
+      centre: { lat: c.lat, lon: c.lng },
+      area: { south: b.getSouth(), west: b.getWest(), north: b.getNorth(), east: b.getEast() },
+      routes: this.routeSets.filter((set) => set.enabled()).map((set) => set.id),
+    };
+  }
+
+  /** The ground the map covers, or null on the home screen. */
+  onScreen(): { area: MapNow["area"]; zoom: number } | null {
+    const now = this.mapNow();
+    return now && this.map && this.mode === "map" ? { area: now.area, zoom: this.map.getZoom() } : null;
+  }
+
+  private setViews(views: SavedMapView[]): void {
+    this.plugin.settings.mapViews = views;
+    void this.plugin.saveSettings();
+    this.renderViewChips();
+    if (this.mode === "home") this.renderHome();
+  }
+
+  /** Put a saved view back: its pins, its routes, and the ground it covers. */
+  openSavedView(name: string): void {
+    const view = this.plugin.settings.mapViews.find((v) => v.name === name);
+    if (!view || !this.map) return;
+    this.plugin.store.snapshot();
+    this.cancelPlacing();
+    this.setMode("map");
+    // A map that was hidden behind the home screen has no size until it is measured again, and a map with no size
+    // cannot say what zoom fits an area.
+    this.map.invalidateSize({ animate: false });
+    this.togglePanel(false);
+    this.state = stateOf(view, this.state.followActive);
+    this.selected = null;
+    let routesChanged = false;
+    for (const set of this.routeSets) {
+      const own = this.plugin.settings.routeLayers[set.id];
+      const on = view.routes.includes(set.id);
+      if (own && own.enabled !== on) {
+        own.enabled = on;
+        routesChanged = true;
+      }
+    }
+    if (routesChanged) void this.plugin.saveSettings();
+    const a = view.area;
+    const zoom = this.map.getBoundsZoom([[a.south, a.west], [a.north, a.east]]);
+    this.map.setView([view.centre.lat, view.centre.lon], zoom, { animate: false });
+    this.refresh();
+  }
+
+  /** Name what the map shows now and keep it. */
+  saveCurrentView(): void {
+    const now = this.mapNow();
+    if (!now || this.mode !== "map") {
+      new Notice("Open the map first: a saved view is what the map is showing.");
+      return;
+    }
+    new SaveViewModal(
+      this.app,
+      (name) => {
+        const replaced = this.plugin.settings.mapViews.some((v) => v.name.toLowerCase() === name.toLowerCase());
+        this.setViews(putView(this.plugin.settings.mapViews, captureView(name, now)));
+        new Notice(replaced ? `“${name}” now opens what the map is showing` : `Saved “${name}”`);
+      },
+      { title: "Save this map", placeholder: "North Sea wind", hint: "Keeps the pins and routes you have chosen, and the area on screen." }
+    ).open();
+  }
+
+  private renderViewChips(): void {
+    const el = this.viewsEl;
+    if (!el) return;
+    el.empty();
+    const s = this.plugin.settings;
+    if (s.mapViewChips) {
+      const row = el.createDiv({ cls: "brewin-atlas-view-chips" });
+      for (const view of s.mapViews) {
+        const chip = row.createEl("button", { cls: "brewin-atlas-view-chip", text: view.name });
+        chip.dataset.view = view.name;
+        chip.setAttr("aria-label", `Show ${view.name}. Right-click or hold for more.`);
+        chip.addEventListener("click", () => this.openSavedView(view.name));
+        chip.addEventListener("contextmenu", (e) => {
+          e.preventDefault();
+          this.showViewMenu(view, e);
+        });
+      }
+    }
+    if (s.timeSlider) {
+      const time = el.createEl("button", { cls: "brewin-atlas-view-save" + (this.state.time ? " is-on" : "") });
+      setIcon(time, "history");
+      time.setAttr("aria-label", "Time slider: the map in another year");
+      time.setAttr("aria-pressed", String(!!this.state.time));
+      time.addEventListener("click", () => this.toggleTime());
+    }
+    const save = el.createEl("button", { cls: "brewin-atlas-view-save" });
+    setIcon(save, "bookmark-plus");
+    save.setAttr("aria-label", "Saved views");
+    save.addEventListener("click", (e) => this.showViewsMenu(e));
+    this.lightViewChips();
+  }
+
+  /** Mark the chip of the view the map is showing, if it is showing one. */
+  private lightViewChips(): void {
+    const now = this.mapNow();
+    if (!this.viewsEl || !now) return;
+    for (const chip of Array.from(this.viewsEl.querySelectorAll<HTMLElement>(".brewin-atlas-view-chip"))) {
+      const view = this.plugin.settings.mapViews.find((v) => v.name === chip.dataset.view);
+      const on = !!view && isShowing(view, now);
+      chip.toggleClass("is-on", on);
+      chip.setAttr("aria-pressed", String(on));
+    }
+  }
+
+  /** The bookmark button: save what is here, or go to or change a view already saved. */
+  private showViewsMenu(e: MouseEvent): void {
+    const menu = new Menu();
+    menu.addItem((i) => i.setTitle("Save this map…").setIcon("bookmark-plus").onClick(() => this.saveCurrentView()));
+    menu.addItem((i) =>
+      i
+        .setTitle("The map offline…")
+        .setIcon("download")
+        .onClick(() => new OfflineModal(this.app, this.plugin, this.onScreen()).open())
+    );
+    const views = this.plugin.settings.mapViews;
+    if (views.length > 0) menu.addSeparator();
+    for (const view of views) {
+      menu.addItem((i) => i.setTitle(view.name).setIcon("map").setSection("views").onClick(() => this.openSavedView(view.name)));
+    }
+    menu.showAtMouseEvent(e);
+  }
+
+  private showViewMenu(view: SavedMapView, e: MouseEvent): void {
+    const views = () => this.plugin.settings.mapViews;
+    const menu = new Menu();
+    menu.addItem((i) => i.setTitle("Show").setIcon("map").onClick(() => this.openSavedView(view.name)));
+    menu.addItem((i) =>
+      i
+        .setTitle("Change to what the map shows now")
+        .setIcon("refresh-cw")
+        .onClick(() => {
+          const now = this.mapNow();
+          if (now) this.setViews(putView(views(), captureView(view.name, now)));
+        })
+    );
+    menu.addItem((i) =>
+      i
+        .setTitle("Rename…")
+        .setIcon("pencil")
+        .onClick(() =>
+          new SaveViewModal(
+            this.app,
+            (name) => {
+              const next = renameView(views(), view.name, name);
+              if (next) this.setViews(next);
+              else new Notice(`There is already a view called “${name}”`);
+            },
+            { title: "Rename this view", value: view.name }
+          ).open()
+        )
+    );
+    const at = views().findIndex((v) => v.name === view.name);
+    if (at > 0) menu.addItem((i) => i.setTitle("Move left").setIcon("arrow-left").onClick(() => this.setViews(moveView(views(), view.name, -1))));
+    if (at < views().length - 1) menu.addItem((i) => i.setTitle("Move right").setIcon("arrow-right").onClick(() => this.setViews(moveView(views(), view.name, 1))));
+    menu.addSeparator();
+    menu.addItem((i) =>
+      i
+        .setTitle("Delete")
+        .setIcon("trash-2")
+        .onClick(() => {
+          const before = views();
+          this.setViews(before.filter((v) => v.name !== view.name));
+          const body = createFragment();
+          const box = body.createDiv({ cls: "brewin-atlas-notice" });
+          box.createDiv({ text: `Deleted “${view.name}”` });
+          const undo = box.createDiv({ cls: "brewin-atlas-notice-actions" }).createEl("button", { text: "Undo" });
+          const notice = new Notice(body, 8000);
+          undo.addEventListener("click", () => {
+            this.setViews(before);
+            notice.hide();
+          });
+        })
+    );
+    menu.showAtMouseEvent(e);
   }
 
   /** A pin's card opened (`path`) or closed (`null`). Only the connections change, not the pins. */
@@ -536,6 +880,12 @@ export class AtlasMapView extends ItemView {
     await Promise.all(
       this.routeSets.map(async (set) => {
         set.layer.setVisible(set.enabled());
+        // A family that is off isn't read at all.
+        if (!routeShown(set.id, this.plugin.settings.layerFamilies)) {
+          set.routes = [];
+          set.drawn = -1;
+          return;
+        }
         if (set.drawn === version) return;
         set.drawn = version;
         const routes = await this.plugin.routes(set.path());
@@ -577,8 +927,19 @@ export class AtlasMapView extends ItemView {
    */
   private drawConnections(): void {
     const s = this.plugin.settings;
-    const hubs = buildHubs(this.visible, { fields: s.edgeFields, maxGroup: s.edgeMaxGroup });
-    const filtered = this.state.focusPath !== null || [...this.state.selections.values()].some((v) => v.size > 0);
+    const opts = { fields: s.edgeFields, maxGroup: s.edgeMaxGroup };
+    // A map narrowed to a question shows the connections within the answer; one with a layer or two off is still the
+    // whole map, and all of its connections would be a cobweb.
+    const filtered = isFiltering(this.state) && this.visible.length <= NARROWED;
+    let hubs: Hub[];
+    if (s.edgesEnabled || filtered) {
+      const key = `${opts.maxGroup} ${opts.fields.join(" ")}`;
+      if (this.hubCache?.pins !== this.visible || this.hubCache.key !== key) this.hubCache = { pins: this.visible, key, hubs: buildHubs(this.visible, opts) };
+      hubs = this.hubCache.hubs;
+    } else {
+      const pin = this.selected ? this.visible.find((p) => p.path === this.selected) : undefined;
+      hubs = pin ? hubsOfPin(this.visible, pin, opts) : [];
+    }
     const drawn = connectionsToDraw(hubs, { showAll: s.edgesEnabled, filtered, selected: this.selected });
     this.hubLayer?.render(drawn.hubs, drawn.selected);
     this.hubSpokes = spokeCount(drawn.hubs);
@@ -607,7 +968,7 @@ export class AtlasMapView extends ItemView {
     this.statusEl.empty();
     const waiting = this.plugin.settings.startEmpty && shown === 0 && !this.state.showAll && !isFiltering(this.state);
     const text = waiting
-      ? `${total.toLocaleString("en-GB")} places — choose what to show in Filters`
+      ? `${total.toLocaleString("en-GB")} places — choose what to show in Layers`
       : shown === total
         ? `${shown} ${shown === 1 ? "place" : "places"}`
         : `${shown} of ${total} places`;
@@ -643,9 +1004,9 @@ export class AtlasMapView extends ItemView {
     if (this.tiles?.isOffline()) {
       const retry = this.statusEl.createEl("a", {
         cls: "brewin-atlas-status-warn",
-        text: "no tiles — retry",
+        text: "offline — retry",
       });
-      retry.setAttr("aria-label", "Tile requests are failing. The console has the reason.");
+      retry.setAttr("aria-label", "The tile server isn't answering, so the map shows what this device has kept. Tap to try again.");
       retry.addEventListener("click", (e) => {
         e.preventDefault();
         this.tiles?.retry();
@@ -660,10 +1021,12 @@ export class AtlasMapView extends ItemView {
    */
   revealPin(path: string): void {
     this.cancelPlacing();
+    this.plugin.store.snapshot();
     this.setMode("map");
     const pin = this.plugin.store.snapshot().pins.find((p) => p.path === path);
     if (!pin || !this.map) {
-      new Notice("That note has no coordinates yet — the health report can place it.");
+      const off = this.app.metadataCache.getCache(path)?.frontmatter?.[this.plugin.settings.locationField] != null;
+      new Notice(off ? "That place's layers are off in Brewin Atlas's settings." : "That note has no coordinates yet — the health report can place it.");
       return;
     }
     if (!this.visible.some((p) => p.path === path)) {
@@ -674,6 +1037,20 @@ export class AtlasMapView extends ItemView {
     this.map.setView([pin.coord.lat, pin.coord.lon], Math.max(this.map.getZoom(), REVEAL_ZOOM), { animate: false });
     this.refresh();
     this.pinLayer?.openCard(pin);
+  }
+
+  /** Show just these places, zoomed to fit them: what the news mentions, or what a search found. */
+  showOnly(label: string, pins: Pin[]): void {
+    this.cancelPlacing();
+    this.setMode("map");
+    if (!this.map || pins.length === 0) return;
+    this.map.invalidateSize({ animate: false });
+    this.state = { ...emptyFilterState(this.plugin.settings.defaultHops), only: { label, paths: new Set(pins.map((p) => p.path)) } };
+    this.selected = null;
+    const bounds = L.latLngBounds(pins.map((p) => [p.coord.lat, p.coord.lon]));
+    this.map.fitBounds(bounds, { padding: [48, 48], maxZoom: 9, animate: false });
+    this.refresh();
+    if (pins.length === 1) this.pinLayer?.openCard(pins[0]);
   }
 
   /**

@@ -376,3 +376,80 @@
   gap: 0.4rem;
   flex-wrap: wrap;
 }
+
+/* ── The week in the feed ───────────────────────────────────────────────────── */
+.brewin-atlas-digest-nav {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.6rem;
+}
+.brewin-atlas-digest-week {
+  min-width: 11rem;
+  text-align: center;
+}
+.brewin-atlas-digest-dates {
+  font-weight: var(--font-semibold);
+}
+.brewin-atlas-digest-count,
+.brewin-atlas-digest-meta {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+.brewin-atlas-digest-step[disabled] {
+  opacity: 0.35;
+}
+.brewin-atlas-digest-topic {
+  margin-top: 0.7rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+}
+.brewin-atlas-digest-topic-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: var(--font-semibold);
+}
+.brewin-atlas-digest-topic-count {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  font-weight: normal;
+  font-variant-numeric: tabular-nums;
+}
+.brewin-atlas-digest-item {
+  padding: 0.45rem 0;
+  border-top: 1px solid var(--background-modifier-border);
+}
+.brewin-atlas-digest-topic-head + .brewin-atlas-digest-item {
+  border-top: none;
+}
+.brewin-atlas-digest-places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+}
+.brewin-atlas-intel .brewin-atlas-digest-place {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 1.9rem;
+  padding: 0 0.7rem;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 999px;
+  background: var(--background-secondary);
+  box-shadow: none;
+  color: var(--text-normal);
+  font-size: var(--font-ui-smaller);
+  cursor: pointer;
+}
+.brewin-atlas-digest-place-icon {
+  display: flex;
+  color: var(--text-accent);
+}
+body.is-phone .brewin-atlas-intel .brewin-atlas-digest-place,
+body.is-phone .brewin-atlas-intel .brewin-atlas-digest-step {
+  height: 44px;
+  min-width: 44px;
+}

@@ -6,6 +6,7 @@ import {
   TAG_FIELD,
   applyFacets,
   buildFacets,
+  FacetCache,
   buildFacetsFor,
   describeSelection,
   toggleSelection,
@@ -162,4 +163,18 @@ test("with nothing selected it matches the plain build", () => {
     buildFacetsFor(PINS, ["Country"], LABELS, new Map()),
     buildFacets(PINS, ["Country"], LABELS)
   );
+});
+
+test("counts are kept until something other than their own field's choice changes", () => {
+  const cache = new FacetCache(LABELS);
+  cache.set(PINS, new Map());
+  const before = cache.get("Country");
+  const value = before.values[0].key;
+  cache.set(PINS, new Map([["Country", new Set([value])]]));
+  assert.equal(cache.get("Country"), before);
+  cache.set(PINS, new Map([["Country", new Set([value])], ["Operators", new Set(["nobody"])]]));
+  assert.equal(cache.get("Country").values.length, 0);
+  cache.set([...PINS], new Map());
+  assert.notEqual(cache.get("Country"), before);
+  assert.deepEqual(cache.get("Country"), before);
 });

@@ -72,3 +72,10 @@ export function computeHomeStats(
     commodities: groupField(pins, productsField, topN),
   };
 }
+
+/** The home screen's figures as kept from last time, or null if they can't be read: shown while new ones are counted. */
+export function cleanHomeStats(saved: unknown): HomeStats | null {
+  const s = saved as Partial<HomeStats> | null;
+  const group = (g: unknown): g is FieldGroupStat => typeof (g as FieldGroupStat | null)?.total === "number" && Array.isArray((g as FieldGroupStat).top);
+  return s && typeof s.total === "number" && Array.isArray(s.categories) && group(s.countries) && group(s.commodities) ? (s as HomeStats) : null;
+}
