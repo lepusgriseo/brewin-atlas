@@ -1,195 +1,257 @@
 # Brewin Atlas
 
-An Obsidian plugin that answers "where is this" and "how is this related" from the same notes: a map
-built from frontmatter coordinates, a multi-hop relations graph over every reference note, a
-whole-vault link finder, and an analytics pane that reports what the vault is missing.
+See where your notes are, and how they're related. Brewin Atlas puts notes with coordinates on a map, and
+draws the links between any of them, however many steps apart.
 
-## What it does
+---
 
-**Home.** One ribbon icon opens Atlas's home screen, the launcher: the search box, tiles for Map,
-Relations, Analytics and Connections, your saved map views, and the numbers — what is mapped, where,
-and what is tracked. On a new install it also has a short guide to the five views; *What each view is
-for* brings it back.
+## At a glance
 
-**Search.** One box for places, companies, articles and every other note. Accents, aliases and a dropped
-letter are forgiven, and a place's kind and country count, so "port netherlands" works. Keep to one kind
-with the chips (or Tab). A place flies the map to it, an article opens, and anything else opens in
-Relations; Ctrl or Cmd with Enter opens the note instead. *Show all on the map* draws every place found,
-and a company's pin button draws the places that name it.
+**Look**
+- [**The map**](#the-map): every note with a location, as a pin.
+- [**Layers and filters**](#layers-and-filters): choose what's drawn.
+- [**Saved views**](#saved-views) you can open in one tap.
+- [**The time slider**](#the-time-slider): the map as it was in any year.
+- [**Routes**](#routes): cables, pipelines, railways and shipping lanes as lines.
+- [**Offline**](#offline): the map you've looked at works without a connection.
 
-**Map.** Any note with a `location:` field is a pin. Pins are grouped into categories — each with a
-tag, a folder, a [Lucide](https://lucide.dev) icon and a colour — clustered at low zoom, drawn only
-around the part of the map on screen (so thousands of pins stay smooth on a phone), drawn
-hollow when a note's `Status:` says it is not built yet and faded when it says refused, withdrawn
-or closed, and filterable by frontmatter facets (country, products, operators, owner…). The map stays clean until
-you tap a pin: its card opens (with *Open note* and *Relations*) and its connections light up — the
-places sharing its owner, operator or partners, joined through a hub. A filtered map draws the
-connections within what is left; *all connections* in the status bar draws every one. *Add place*
-and the health report's *Place on map* put a marker down to move by tapping, written only on *Save*.
-Pins cannot be dragged — a pan that clipped one used to rewrite its note — so a pin is moved with
-*Move pin…* on its right-click menu, the same tap-then-*Save* marker. Each pin carries its
-category's icon in its head, since past a couple of dozen categories colour alone cannot tell them
-apart. Tiles come from OpenStreetMap by default, or it draws a vector skeleton with no tiles at all.
-A health panel lists places with no coordinates, unreadable coordinates or nothing linking to them.
+**Find**
+- [**Search**](#search) for places, companies, articles and everything else.
+- [**Relations**](#relations): everything around a note, or the routes between two.
+- [**Connections**](#connections): links you may have missed, over the whole vault.
 
-**Layers.** The panel's *Layers* tab has a switch, a count and the mark drawn on the map for every kind of
-pin and route, in families (energy, internet, transport and so on) that switch together; *What the marks
-mean* explains the rest. *Filters* narrows what is drawn by country, owner or any other property.
-
-**Saved views.** The bookmark button keeps the layers, filters and area on screen under a name. A view is
-then one tap away on the map, on the home screen or from the command palette.
-
-**The time slider.** The clock button shows the map in any year: what was standing then, or what opened
-that year, from the dates in your notes (`Opened:`, `Closed:` and others; you choose which). Play runs it
-forwards.
-
-**Offline.** The map you have looked at stays on the device and shows without a connection. If your tile
-server allows it (your own does; OpenStreetMap's doesn't), *The map offline…* saves a whole area.
-
-**Cable routes.** Submarine cables are drawn as lines under the pins, from a GeoJSON route file in
-the vault (one feature per cable, naming its note in `properties.note`), each in its own colour and
-dashed if planned. Hover a line for its name; tap it for a card built from the cable's note (status,
-year, length, owners) while the places it lands light up; tap a landing pin and the cables that come
-ashore there light up. *Submarine cable routes* in the filter panel hides them.
-
-**Other routes.** Gas and oil pipelines, subsea power cables, resource railways and shipping lanes are drawn
-the same way, each from its own route file and with its own switch: pipelines orange (gas) or green (oil) on
-land and blue or teal where a part is flagged as under the sea; power cables magenta, heavier for HVDC; railways
-brown; shipping lanes faint grey-blue in the background, never tapped. Unbuilt routes are dashed and cancelled or
-idle ones faded. A route's card shows what its note records (status, length, how much lies offshore, capacity,
-operator, owners) and lights the pins on it; a pin lights the routes its `Cables:`, `Pipelines:`, `Power cables:`
-or `Railways:` field names. A kind's switch appears in the filter panel once its file has given routes.
-
-**Relations.** A focus note's neighbourhood as rings, out to as many hops as you ask for, with edges
-coloured by the field that made them: `up:`, body links, and every frontmatter link field. Hub notes
-are penalised on a graded curve so a route through "Countries" does not count as a relationship.
-**Compare** two notes and it draws several weighted routes between them as lanes, each connector
-naming what it crossed (`Glencore ←Owner— CMOC`), which is how you find out that two topics are
-related through something you had forgotten.
-
-**Connections.** The whole-vault link finder: shortest paths, a note's neighbourhood, suggested
-links, and search. Folded in from the separate Brewin Links plugin at 1.2.0.
-
-**Analytics.** Structure (degree ranking, components, communities, cut points, betweenness),
-coverage (links pointing at notes nobody wrote, how much of a field is filled in, thin notes, stale
-notes), suggested links by neighbourhood overlap, and a news pane over the article feed. Folded in
-from the separate Brewin Intel plugin at 1.1.0.
-
-**The weekly digest.** The news pane opens on a week of the feed: its articles by topic, each with the places
-it mentions, which open on the map. A place counts if the article's entity field links it, or if its
-headline has the place's name (of two words or more). *Save as a note* keeps the week, and a setting writes
-last week's when Obsidian opens.
-
-Two lessons are baked in. Isolation and clustering are measured **ignoring `up:`**, because with the
-hierarchy counted the vault is one island and every cluster is a folder — the answers become
-tautologies. And link suggestions are ranked by **cosine overlap of neighbourhoods**, not shared
-count: raw counts answer "Crude oil ↔ Natural gas, 98 shared", which is true and useless.
-
-## The notes it reads
-
-- **Pins**: `location: "51.5, -0.1"` (or a lat/long pair) on any note in the atlas folder, plus the
-  category tags. The atlas folder is *strict* — notes in it are expected to have coordinates — while
-  other pin folders are lax.
-- **Graph**: the world graph spans configured folders (by default `Atlas` and `Feed`). Edges come from `up:`, body links and every frontmatter link field; a link to a note that
-  does not exist becomes a bridge rather than being dropped.
-- **Feed**: one note per article, tagged `Article` and `Source/<name>`, plus a `Watch` tag for
-  entities to follow.
-- **Cable routes**: a GeoJSON FeatureCollection at the path in settings, `MultiLineString` (or
-  `LineString`) features whose properties carry `id`, `name`, `note` (the cable note's vault path),
-  `status` and `colour`. A cable landing's `Cables:` links decide which lines a tapped landing
-  lights. The plugin ships no route data; the vault this was built for makes the file from
-  TeleGeography's Submarine Cable Map, whose routes are drawn approximations under CC BY-NC-SA 3.0.
-- **Other route files**: the same format, one per kind, each path in settings; `properties.offshore` lists
-  the indexes of the parts that lie under the sea, `properties.type` carries a kind's sub-type (a lane's rank,
-  a cable's HVDC or AC). The vault this was built for makes them from Global Energy Monitor's trackers
-  (CC BY 4.0), OpenStreetMap (ODbL) and Benden's Global Shipping Lanes (CC BY 4.0).
-
-## Views, commands, settings
-
-Four views — map (with its home screen), relations, connections, analytics — behind one `map` ribbon
-icon that opens the home screen. Commands open each view, search, open or save a map view, add a place, show
-the active note on the map or in the relations graph, run the health check, and capture an article —
-so any of them can sit on the phone toolbar.
-
-Only edits inside Atlas's folders (the atlas, pin, entity, world and feed folders) rebuild its
-views, and only views on screen redraw; one in a background tab or a closed drawer redraws when it
-next appears. On a phone the Connections text index is built the first time it is needed rather
-than at every start. The map remembers where it was left per device, in local storage.
-
-**Large vaults.** Notes are read in the background a few milliseconds at a time, so the home screen appears
-at once (with last time's figures) and typing goes on while a map of a quarter of a million pins is built.
-Switch a whole family of layers off in settings and none of its notes becomes a pin.
-
-**Start with no pins** (Map settings) opens the map empty: pins are drawn once a layer, a country or a
-focus is chosen in the panel, whose header then offers **Show all pins** for the session. On a
-vault of a quarter of a million pins it skips grouping and drawing them all on every open, and
-panning stays instant. Pins carry their frontmatter and build their card's facts when the card
-opens; notes resolve their links only when the graph or the health check reads them; facet counts
-are reused while neither the pins nor the selection change.
-
-Settings are pages: *General* (notes, map, filters, connections on the map), *Layers* (a switch for each
-family, with its route files) and *Features* (the time slider, saved views, offline, news, relations,
-analytics and the connections pane).
-
-> **The data.json trap.** A saved copy of a list in `data.json` shadows the code's defaults: two
-> categories added in a later version rendered grey for weeks because `data.json` still held the
-> old nine. Settings are now merged **by id** on load, and versioned migrations handle meaning
-> changes (1.3.0 switched *all connections* off once, when tapping a pin became how connections
-> show). Until 1.3.0 every pan rewrote `data.json` too, which with sync let one device's stale copy
-> overwrite another's settings — the viewport now lives in each device's local storage. Never
-> hand-edit `data.json` while Obsidian is running.
-
-## Network use
-
-Brewin Atlas goes online for three things, and only these:
-
-- **Map tiles.** With tiles switched on (the default), the map downloads raster tiles from the tile
-  server in settings, OpenStreetMap's by default, through Obsidian's `requestUrl` with an identifying
-  User-Agent as OpenStreetMap's tile policy asks. Tiles you have seen are kept on the device, in the
-  app's own storage (100 MB unless you change it), and asked for again only when the server says they may
-  have changed. Nothing is fetched ahead of what you look at, unless you save an area, which is possible
-  only with a tile server you have said allows it and never with OpenStreetMap's. Switch tiles off and the map draws its built-in world outline
-  (Natural Earth, bundled in the plugin) with no network at all.
-- **Capturing an article.** *Add article from URL* downloads the one page you paste, to stub a note
-  from it.
-- **The article digest (optional, desktop only, off by default).** If you point it at your own
-  article-digest script, Atlas starts it with Python on your computer and shows its output; the
-  script, not the plugin, decides what it fetches. The script is not part of this plugin, and the
-  feature is unavailable on mobile, where Obsidian cannot start a process.
-
-Nothing else leaves your device: no accounts, no telemetry.
-
-## Vault access
-
-The map, the feed and the analytics read only the folders in settings, by walking them. The link
-finder (*Connections*) and its search cover the whole vault apart from the excluded folders, because
-finding a path between any two notes needs every note's links. Atlas writes only the notes you create, move or link with it,
-and the weekly digest if you save one. Nothing leaves your device beyond what *Network use* lists.
+**Take stock**
+- [**Analytics**](#analytics): gaps, clusters and the notes everything hangs on.
+- [**News and a weekly digest**](#news-and-the-weekly-digest) from your article notes.
 
 ## Installing
 
-In Obsidian, open *Settings → Community plugins → Browse* and search for **Brewin Atlas**. Until it
-is listed there, install it from this repository with [BRAT](https://github.com/TfTHacker/obsidian42-brat),
-or copy `main.js`, `manifest.json` and `styles.css` from the latest release into
-`<vault>/.obsidian/plugins/brewin-atlas/` and enable it.
+Install it from this repository with [BRAT](https://github.com/TfTHacker/obsidian42-brat). Or copy `main.js`,
+`manifest.json` and `styles.css` from the latest release into `<vault>/.obsidian/plugins/brewin-atlas/`, then
+enable **Brewin Atlas** under *Settings → Community plugins*.
 
-## Building
+## Getting started
+
+1. Open the home screen from the map icon in the ribbon. It has a short guide and a tile for each view.
+2. Press **Add place**, tap the map and press **Save**. Or add `location: "51.5, -0.1"` to a note in the
+   `Atlas` folder.
+3. Tap the pin to see its card and what it's connected to.
+4. Set your folders and categories in *Settings → Brewin Atlas*.
+
+No places come with it. The map is as full as your notes are.
+
+---
+
+## Features in more detail
+
+Each section says what the feature is for. Open **More** for the details.
+
+### The map
+
+Each pin has its category's icon and colour. Tap one for its card, and its connections light up: places
+with the same owner, operator or partners.
+
+<details><summary>More</summary>
+
+- Pins group together when you zoom out. Only what's on screen is drawn, so it stays smooth with thousands.
+- A hollow pin isn't built yet. A faded one was refused, withdrawn or closed. Both come from `Status:`.
+- **Move a pin:** right-click → *Move pin…*, tap the new spot, then **Save**. Pins can't be dragged by
+  accident.
+- *All connections* in the status bar draws every connection at once.
+- The **health report** lists places with missing or unreadable coordinates, or with nothing linking to them.
+- It uses OpenStreetMap, another tile server you choose, or a plain outline with no tiles.
+- **Start with no pins** opens an empty map until you choose a layer or a country. It's quicker in a very
+  large vault.
+
+</details>
+
+### Layers and filters
+
+The panel switches each kind of pin and route on or off, singly or in families such as energy or transport.
+
+<details><summary>More</summary>
+
+*Filters* narrows the map by country, owner or any other property you choose. *What the marks mean* explains
+the symbols.
+
+</details>
+
+### Saved views
+
+The bookmark button keeps the layers, filters and area on screen under a name. Open it again from the map, the
+home screen or a command.
+
+### The time slider
+
+The clock button shows what was standing in any year, or what opened that year. **Play** runs it forwards.
+
+<details><summary>More</summary>
+
+It reads dates in your notes, such as `Opened:` and `Closed:`. You choose which properties.
+
+</details>
+
+### Routes
+
+Submarine and power cables, gas and oil pipelines, railways and shipping lanes, drawn under the pins.
+
+<details><summary>More</summary>
+
+- Tap a line for its card, and the places on it light up. Tap a pin and its routes light up.
+- Planned routes are dashed. Cancelled or idle ones are faded. Parts under the sea have their own colour.
+- You supply a GeoJSON file for each kind. The format is under [What it reads](#what-it-reads).
+
+</details>
+
+### Offline
+
+Map tiles you've seen are kept on the device and show without a connection.
+
+<details><summary>More</summary>
+
+They use up to 100 MB, which you can change. *The map offline* can also save a whole area, if your tile server
+allows it. OpenStreetMap's doesn't.
+
+</details>
+
+### Search
+
+One box for every note. It forgives accents and a missed letter, and understands "port netherlands".
+
+<details><summary>More</summary>
+
+- Chips (or Tab) keep to one kind.
+- A place flies the map to it, an article opens, and anything else opens in Relations. Ctrl/⌘ Enter opens the
+  note.
+- *Show all on the map* draws every place found.
+
+</details>
+
+### Relations
+
+Shows a note's neighbours as rings, as many steps out as you like. **Compare** finds the routes between two
+notes.
+
+<details><summary>More</summary>
+
+- Line colour shows the property that made the link: `up:`, a link in the text, or any property holding a link.
+- Compare draws several routes side by side and names each step: `Glencore ←Owner— CMOC`.
+- Hub notes that link to everything count for less, so "both are in Countries" isn't a relationship.
+
+</details>
+
+### Connections
+
+A side pane about the note in front of you: its neighbours, shortest paths to other notes, and links you might
+want to add.
+
+<details><summary>More</summary>
+
+It covers the whole vault apart from the folders you exclude. On a phone its search index is built when you
+first need it.
+
+</details>
+
+### Analytics
+
+What your notes are missing, and how they hang together.
+
+<details><summary>More</summary>
+
+- **Structure:** the most-linked notes, separate groups, clusters, and notes that hold others together.
+- **Coverage:** links to notes nobody has written, how often a property is filled in, thin and stale notes.
+- **Suggested links:** notes with similar neighbours.
+- `up:` links are ignored when finding groups and isolated notes. Otherwise every folder would be a cluster.
+
+</details>
+
+### News and the weekly digest
+
+A week of your article notes by topic, with the places each one mentions.
+
+<details><summary>More</summary>
+
+- A place counts if the article links it, or if the headline has its name (two words or more).
+- *Save as a note* keeps the week. A setting can write last week's when Obsidian opens.
+- *Add article from URL* makes a note from a page you paste.
+
+</details>
+
+---
+
+## Settings
+
+- **General:** notes (places, companies, topics), the map, filters, connections on the map.
+- **Layers:** a switch for each family, with its route files. Notes in a family you switch off don't become pins.
+- **Features:** the time slider, saved views, offline, news, relations, analytics, the connections pane.
+
+Change settings in Obsidian, not by editing `data.json` while it's running.
+
+---
+
+## Reference
+
+### What it reads
+
+<details><summary>More</summary>
+
+| Kind | What makes it one |
+| --- | --- |
+| A place | `location: "51.5, -0.1"` in a note in the atlas folder (`Atlas`) or another pin folder, with a category's tag |
+| A related note | any note in the folders you choose (`Atlas` and `Feed` by default), through `up:`, links in the text and properties holding links |
+| An article | a note tagged `Article` and `Source/<name>` in the feed folder; `Watch` marks something to follow |
+
+**Route files** are GeoJSON, one per kind, each with its path in the settings. Features are `LineString` or
+`MultiLineString`, with these properties:
+
+| Property | Holds |
+| --- | --- |
+| `id`, `name`, `status`, `colour` | the route |
+| `note` | the path of its note |
+| `offshore` | the indexes of the parts under the sea |
+| `type` | a sub-type, such as HVDC or a lane's rank |
+
+A pin lights the routes named in its `Cables:`, `Pipelines:`, `Power cables:` or `Railways:`.
+
+</details>
+
+### Commands
+
+<details><summary>More</summary>
+
+- **Open:** atlas · atlas home · relations · analytics · a saved map view · What each view is for
+- **Find:** Search places, companies and articles… · Show active note on the map · Show relations for the active
+  note
+- **Add:** Add a place on the map · Add article from URL · Save this map view…
+- **Check:** Show atlas health report · The map offline · Feed digest: the latest week as a note
+
+</details>
+
+### Network use
+
+It goes online for these, and only these:
+
+- **Map tiles**, from the tile server in the settings (OpenStreetMap by default). It asks only for what you
+  look at, or an area you choose to save. Switch tiles off and it uses its own outline map.
+- **Add article from URL** downloads the one page you paste.
+- **Your own article script** (computer only, off by default). Atlas can start a Python script you point it at.
+  What that fetches is up to the script.
+
+No accounts, no telemetry.
+
+### Vault access
+
+The map, news and analytics read only the folders in the settings. Connections and its search read the whole
+vault, apart from folders you exclude, because a path can run through any note. It writes only the notes you
+create, move or link with it, and the digest if you save one.
+
+### Building
 
 ```bash
 npm install
-npm run dev      # watch
+npm run dev      # rebuild on every change
 npm run build    # type-check, then bundle
-npm test         # 383 tests
+npm test
 ```
-
-Graph, layout, paths, analytics and coverage are pure modules with no Obsidian imports; the stores
-and views are not unit-tested. `esbuild` concatenates the three stylesheets into `styles.css`.
-
-## Caveats
-
-Built for one large reference vault, so its frontmatter vocabulary (`Products`, `Operators`, `Owner`…)
-shows in the default facets; every folder, field and facet is a setting. Route files and feed notes
-are not included: the map is only as full as the notes you give it. Betweenness is exact rather than sampled, which is fine at a few thousand notes
-because it runs over flat typed arrays. No support is promised.
 
 MIT licensed.
