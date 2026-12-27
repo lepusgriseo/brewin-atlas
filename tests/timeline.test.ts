@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { TIME_FIELD_DEFAULTS, buildTimeIndex, cleanTime, pinsAt, stopOf, yearIn, yearLabel } from "../src/timeline";
+import { TIME_FIELD_DEFAULTS, buildTimeIndex, cleanTime, factsAt, heldIn, pinsAt, routesAt, stopOf, yearIn, yearLabel } from "../src/timeline";
 import { applyFilters } from "../src/filter";
 import { CATEGORY_FIELD, emptyFilterState } from "../src/facets";
 import { Pin } from "../src/types";
@@ -72,4 +72,42 @@ test("a saved year survives the settings file", () => {
   assert.deepEqual(cleanTime({ year: 1990, mode: "opened", undated: true }), { year: 1990, mode: "opened", undated: true });
   assert.equal(cleanTime({ year: "x" }), undefined);
   assert.equal(cleanTime(null), undefined);
+});
+
+test("a place that has since closed looks working before its closing year", () => {
+  const closed = [{ ...pin("shut", { Opened: 1950, Closed: 2000 }), state: "gone" as const }];
+  const i = buildTimeIndex(closed, TIME_FIELD_DEFAULTS, 2026);
+  assert.equal(pinsAt(i, { year: 1990, mode: "standing", undated: false })[0].state, "built");
+  assert.equal(pinsAt(i, { year: 2000, mode: "standing", undated: false })[0].state, "gone");
+});
+
+test("history changes status and values by year, and dates a place with no opening field", () => {
+  const fm = {
+    Status: "Operating", MW: 1800,
+    history: [
+      { field: "Status", value: "Under construction", from: "2010", to: "2014" },
+      { field: "Status", from: "2014", to: null },
+      { field: "MW", value: 1200, from: "2014", to: "2021-11" },
+      { field: "MW", from: "2021-11", to: null },
+    ],
+  };
+  const i = buildTimeIndex([pin("p", fm)], TIME_FIELD_DEFAULTS, 2026);
+  const in_ = (year: number) => pinsAt(i, { year, mode: "standing", undated: false })[0];
+  assert.equal(in_(2009), undefined);
+  assert.equal(in_(2012).state, "planned");
+  assert.equal(in_(2015).frontmatter?.MW, 1200);
+  assert.equal(in_(2021).frontmatter?.MW, 1800);
+  assert.equal(factsAt(fm, 2030).Status, "Operating");
+});
+
+test("routes appear by their notes' dates, and dropped ones never do", () => {
+  const route = (id: string, status = "Active") => ({ id, name: id, note: `${id}.md`, status, colour: "#000", parts: [], offshore: [], type: null });
+  const notes: Record<string, Record<string, unknown>> = { "a.md": { Year: 2001 }, "b.md": { Opened: 1990, Closed: 2005 }, "c.md": {} };
+  const at_ = (year: number, undated = false) =>
+    routesAt([route("a"), route("b", "Retired"), route("c"), route("d", "Cancelled")], { year, mode: "standing", undated }, TIME_FIELD_DEFAULTS, (p) => notes[p]).map((r) => [r.id, r.status]);
+  assert.deepEqual(at_(1995), [["b", null]]);
+  assert.deepEqual(at_(2010), [["a", "Active"]]);
+  assert.deepEqual(at_(2010, true), [["a", "Active"], ["c", "Active"]]);
+  assert.equal(heldIn({ from: "2022-11" }, 2021), false);
+  assert.equal(heldIn({ to: "2022" }, 2021), true);
 });

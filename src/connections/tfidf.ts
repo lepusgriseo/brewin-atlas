@@ -226,6 +226,19 @@ export class TfIdfIndex {
       .slice(0, limit);
   }
 
+  /** Other forms of a word the notes use: "zoroastrian" for "zoroastrianism", "collapsed" for "collapse". */
+  variants(term: string): string[] {
+    if (term.length < 5) return [];
+    const head = term.slice(0, 4);
+    return this.termNames.filter((t, id) => {
+      if (this.df[id] === 0 || t === term || t.length < 5 || !t.startsWith(head)) return false;
+      const short = Math.min(t.length, term.length);
+      let same = 4;
+      while (same < short && t[same] === term[same]) same++;
+      return same >= 5 && short - same <= 1 && same >= 0.7 * Math.max(t.length, term.length);
+    });
+  }
+
   /** Document frequency, used to pick the rarest word in a title. */
   documentFrequency(term: string): number {
     const id = this.termIds.get(term);

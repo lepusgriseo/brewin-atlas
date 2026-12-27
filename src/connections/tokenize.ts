@@ -1,5 +1,7 @@
 // Turning a note into weighted terms. No Obsidian imports → unit-testable.
 
+import { fold } from "../search";
+
 /** Common English words plus the markdown/vault furniture that appears in nearly every note. */
 const STOPWORDS = new Set(
   (
@@ -51,8 +53,8 @@ export function normalizeToken(token: string): string {
 
 export function tokenize(text: string, opts: TokenizeOptions): string[] {
   const out: string[] = [];
-  for (const raw of stripMarkup(text).toLowerCase().split(/[^a-z0-9']+/)) {
-    const token = raw.replace(/^'+|'+$/g, "");
+  for (const raw of fold(stripMarkup(text)).split(/[^a-z0-9']+/)) {
+    const token = raw.replace(/^'+|'+$/g, "").replace(/'s$/, "");
     if (token.length < opts.minTokenLength) continue;
     if (/^\d+$/.test(token)) continue;
     if (STOPWORDS.has(token)) continue;

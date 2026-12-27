@@ -110,7 +110,7 @@ export const CONNECTIONS_DEFAULTS: ConnectionsSettings = {
   indexOnStartup: true,
   indexChunkSize: 50,
   minTokenLength: 2,
-  maxTermsPerNote: 40,
+  maxTermsPerNote: 1000,
 
   openSections: {},
   lastTab: "neighbourhood",

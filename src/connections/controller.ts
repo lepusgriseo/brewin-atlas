@@ -22,11 +22,16 @@ import { NodeId, Suggestion } from "./types";
  * through the host plugin, and the settings object is the `connections` block inside the host's
  * settings, so one `data.json` holds both.
  */
+/** Above this, note text is read when a feature first asks for it rather than at start. */
+const STARTUP_INDEX_MAX_NOTES = 10_000;
+
 export class ConnectionsController {
   readonly app: App;
   readonly graphStore: GraphStore;
   readonly textStore: TextStore;
   readonly linkWriter: LinkWriter;
+  /** Told as note text is read, and when it all has been. */
+  readonly onTextProgress = new Set<() => void>();
   private refreshQueued = false;
   private legacyRegistered = false;
 
@@ -37,7 +42,10 @@ export class ConnectionsController {
   ) {
     this.app = host.app;
     this.graphStore = new GraphStore(this.app, settings);
-    this.textStore = new TextStore(this.app, settings, () => this.refreshViews());
+    this.textStore = new TextStore(this.app, settings, () => {
+      this.refreshViews();
+      for (const tell of this.onTextProgress) tell();
+    });
     this.linkWriter = new LinkWriter(this.app, settings);
   }
 
@@ -84,7 +92,9 @@ export class ConnectionsController {
     // On a phone it waits for first use instead: reading every note at each start costs battery
     // and a sluggish first minute, for similar-notes and text bridges that most visits never open.
     app.workspace.onLayoutReady(() => {
-      if (this.settings.indexOnStartup && !Platform.isMobile) void this.textStore.build();
+      // In a very large vault reading every note at each start costs more than it gives; it waits for first use.
+      const small = app.vault.getMarkdownFiles().length <= STARTUP_INDEX_MAX_NOTES;
+      if (this.settings.indexOnStartup && !Platform.isMobile && small) void this.textStore.build();
     });
   }
 

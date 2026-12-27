@@ -70,7 +70,7 @@ const layersKey = (v: SavedMapView) =>
     v.focusPath ? v.hops : 0,
     v.showAll,
     [...v.routes].sort(),
-    v.time ? [v.time.year, v.time.mode, v.time.undated] : null,
+    v.time ? [v.time.year, v.time.mode, v.time.undated, v.time.events !== false, v.time.span ?? 1] : null,
   ]);
 
 /** Is the map showing this view now: the same layers, over much the same ground? */

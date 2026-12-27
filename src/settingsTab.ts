@@ -101,6 +101,66 @@ export class BrewinAtlasSettingTab extends PluginSettingTab {
               await this.save();
             })
       )),
+        settingRow("Relation types note", "The note whose yaml blocks list the relation types. Rebuild the relation index after editing it.", (sr) => sr.addText((t) =>
+          t.setValue(s.relationsNote).onChange(async (v) => {
+            s.relationsNote = v.trim();
+            await this.plugin.saveSettings();
+          }))),
+        settingRow("Trust rules note", "The note whose yaml blocks say how long each kind of fact stays fresh.", (sr) => sr.addText((t) =>
+          t.setValue(s.trustNote).onChange(async (v) => {
+            s.trustNote = v.trim();
+            await this.plugin.saveSettings();
+          }))),
+        settingRow("Sources note", "The note whose yaml block lists every source, with the date its facts were true and how often to look at it again. Cards and the Trust tab use it to say how old a record is.", (sr) => sr.addText((t) =>
+          t.setValue(s.sourcesNote).onChange(async (v) => {
+            s.sourcesNote = v.trim();
+            await this.plugin.saveSettings();
+          }))),
+        settingRow("Events folder", "Where events approved from the feed are written, in a folder for each year. Empty: Events, inside the feed folder.", (sr) => sr.addText((t) =>
+          t.setValue(s.eventsFolder).onChange(async (v) => {
+            s.eventsFolder = v.trim();
+            await this.plugin.saveSettings();
+          }))),
+        settingRow("Playbooks folder", "The notes that say what tends to follow an event. 'What if…' checks them and counts how often each held in your events. Empty: none are used.", (sr) => sr.addText((t) =>
+          t.setValue(s.playbooksFolder).onChange(async (v) => {
+            s.playbooksFolder = v.trim();
+            await this.plugin.saveSettings();
+          }))),
+        settingRow("Feed presets folder", "The notes that say what to fetch for a topic or a country. Empty: none are offered.", (sr) => sr.addText((t) =>
+          t.setValue(s.presetsFolder).onChange(async (v) => {
+            s.presetsFolder = v.trim();
+            await this.plugin.saveSettings();
+          }))),
+        settingRow("Scenarios folder", "Where 'Save as note' writes a 'What if…' answer. Empty: saving is off.", (sr) => sr.addText((t) =>
+          t.setValue(s.scenariosFolder).onChange(async (v) => {
+            s.scenariosFolder = v.trim();
+            await this.plugin.saveSettings();
+          }))),
+        settingRow("Ollama model", "The local model 'Ask Atlas' writes its answers with, as Ollama names it (qwen3.5:9b). Empty: asking is off. Computer only.", (sr) => sr.addText((t) =>
+          t.setValue(s.ollamaModel).onChange(async (v) => {
+            s.ollamaModel = v.trim();
+            await this.plugin.saveSettings();
+          }))),
+        settingRow("Read the feed with the model", "Feed: review proposed changes also has the Ollama model read the newest 40 articles, one at a time, which takes a minute or two. Off by default.", (sr) => sr.addToggle((t) =>
+          t.setValue(s.feedUseModel).onChange(async (v) => {
+            s.feedUseModel = v;
+            await this.plugin.saveSettings();
+          }))),
+        settingRow("Ollama address", "Where Ollama listens. Only this computer is accepted (localhost or 127.0.0.1); the question and the evidence never leave it.", (sr) => sr.addText((t) =>
+          t.setValue(s.ollamaUrl).onChange(async (v) => {
+            s.ollamaUrl = v.trim();
+            await this.plugin.saveSettings();
+          }))),
+        settingRow("Questions folder", "Where 'Ask Atlas' saves an answer, as an unverified note with the evidence it was given. Empty: saving is off.", (sr) => sr.addText((t) =>
+          t.setValue(s.questionsFolder).onChange(async (v) => {
+            s.questionsFolder = v.trim();
+            await this.plugin.saveSettings();
+          }))),
+        settingRow("Lifecycle note", "The note whose yaml lists which status spellings mean which lifecycle state.", (sr) => sr.addText((t) =>
+          t.setValue(s.lifecycleNote).onChange(async (v) => {
+            s.lifecycleNote = v.trim();
+            await this.plugin.saveSettings();
+          }))),
         settingRow("Template folder", "Searched for a note named after the kind, as in Port Template, when you add a place.", (sr) => sr.addText((t) =>
           t
             .setPlaceholder(DEFAULT_SETTINGS.templateFolder)
@@ -136,6 +196,12 @@ export class BrewinAtlasSettingTab extends PluginSettingTab {
         settingRow("Load map tiles", "Fetch street-level tiles when online. Turn off to use only the offline world map.", (sr) => sr.addToggle((t) =>
           t.setValue(s.tilesEnabled).onChange(async (v) => {
             s.tilesEnabled = v;
+            await this.save();
+          })
+      )),
+        settingRow("Darken tiles on a dark map", "A dark map darkens the street tiles to match. Turn off if your tile server already serves dark tiles.", (sr) => sr.addToggle((t) =>
+          t.setValue(s.darkenTiles).onChange(async (v) => {
+            s.darkenTiles = v;
             await this.save();
           })
       )),
@@ -229,9 +295,16 @@ export class BrewinAtlasSettingTab extends PluginSettingTab {
         `${names.join(", ")}. Off, none of them is read, drawn, counted or found as a place, which makes a large map quicker. Their notes stay as they are.`,
         () => s.layerFamilies[family.id] !== false,
         (v) => (s.layerFamilies = { ...s.layerFamilies, [family.id]: v }),
-        routes.map((layer) => {
+        routes.flatMap((layer) => {
           const own = s.routeLayers[layer.id];
-          return settingRow(layer.label, "Draw these routes under the pins. The file is GeoJSON in your vault, one feature to a route, with the path of its note as properties.note.", (sr) =>
+          const extra = layer.id !== "flights" ? [] : [
+            settingRow("Every airline route", "Off, a tapped airport draws its own routes. On, all of them are drawn at once, which is slow.", (sr) => sr.addToggle((t) =>
+              t.setValue(s.allAirRoutes).onChange(async (v) => {
+                s.allAirRoutes = v;
+                await this.save();
+              }))),
+          ];
+          return [settingRow(layer.label, "Draw these routes under the pins. The file is GeoJSON in your vault, one feature to a route, with the path of its note as properties.note.", (sr) =>
             sr
               .addToggle((t) =>
                 t.setValue(own.enabled).onChange(async (v) => {
@@ -249,7 +322,7 @@ export class BrewinAtlasSettingTab extends PluginSettingTab {
                     await this.save();
                   })
               )
-          );
+          ), ...extra];
         })
       );
     });

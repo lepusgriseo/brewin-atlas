@@ -10,7 +10,7 @@
 import { App, CachedMetadata, Platform, TFile } from "obsidian";
 import * as L from "leaflet";
 
-import { Route, isGoneRoute, isPlannedRoute } from "./routes";
+import { DEFAULT_ROUTE_COLOUR, Route, isGoneRoute, isPlannedRoute, railMinZoom } from "./routes";
 
 export type Emphasis = "normal" | "strong" | "faded";
 
@@ -26,6 +26,16 @@ export interface RouteKind {
   style(route: Route, offshore: boolean, emphasis: Emphasis, dark: boolean): L.PathOptions;
   /** False for background lines with no note to open (sea lanes): drawn, but never hovered or tapped. */
   interactive?: boolean;
+  /**
+   * The lowest zoom at which a route is drawn, if not every zoom: a continent's tram lines and old trackbeds are
+   * hundreds of thousands of points, and drawing them while the whole of Europe is in view only slows the map down.
+   */
+  minZoom?(route: Route): number;
+  /**
+   * Too many to draw at once (airline routes): only the lit ones are drawn, those of the tapped place, unless the
+   * reader asks for all of them. Such a file is also read only when the layer is on.
+   */
+  onlyChosen?: boolean;
   /** The card's fact rows, from the route's note. */
   rows(route: Route, fm: Record<string, unknown>, cache: CachedMetadata | null, add: (key: string, value: string | HTMLElement) => void, link: (field: string) => HTMLElement | null): void;
   /** Small print under the facts: how far to trust the line. */
@@ -37,6 +47,8 @@ export interface RouteKind {
 export interface RouteLayerEvents {
   onOpen: (path: string, newLeaf: boolean) => void;
   onRelations: (path: string) => void;
+  /** "What if…" on a route's card. */
+  onWhatIf: (path: string, e: MouseEvent) => void;
   /** A route's card opened or closed: the map lights that route and the places on it, then lets go. */
   onSelect: (route: Route | null) => void;
   /** True while the map is waiting for a tap of its own (placing a pin): the tap goes to it instead. */
@@ -50,7 +62,8 @@ interface Drawn {
   emphasis: Emphasis;
 }
 
-const isDark = () => activeDocument.body.classList.contains("theme-dark");
+/** Dark where `from` is: the nearest element that fixes a light or dark look decides, and Obsidian's own does by default. */
+const isDark = (from: Element = activeDocument.body) => (from.closest(".theme-dark, .theme-light") ?? activeDocument.body).classList.contains("theme-dark");
 
 /** Above the tiles (200), under the spokes (400) and the pins (600). */
 const ROUTE_PANE = "brewin-atlas-routes";
@@ -72,10 +85,13 @@ export class RouteLayer {
   private group: L.LayerGroup;
   private renderer: L.Canvas;
   private drawn: Drawn[] = [];
+  /** Lines currently in the group, so a zoom adds and removes only what changed. */
+  private shown = new Set<Drawn>();
   /** Routes to draw bold, with the rest faded; null leaves every route as it is. */
   private lit: Set<string> | null = null;
   private hovered: string | null = null;
   private visible = false;
+  private from: Element;
 
   constructor(
     private map: L.Map,
@@ -84,14 +100,50 @@ export class RouteLayer {
     private events: RouteLayerEvents
   ) {
     this.renderer = routeRenderer(map);
+    this.from = map.getContainer();
     this.group = L.layerGroup();
+    if (kind.minZoom) map.on("zoomend", () => this.applyZoom());
   }
 
+  /** Show the routes the current zoom allows and hide the rest (only kinds with a minimum zoom). */
+  private applyZoom(): void {
+    if (!this.kind.minZoom) return;
+    const z = this.map.getZoom();
+    for (const d of this.drawn) {
+      const want = z >= this.kind.minZoom(d.route);
+      const has = this.shown.has(d);
+      if (want && !has) {
+        for (const { line } of d.lines) line.addTo(this.group);
+        this.shown.add(d);
+      } else if (!want && has) {
+        for (const { line } of d.lines) this.group.removeLayer(line);
+        this.shown.delete(d);
+      }
+    }
+  }
+
+  /** Every route handed over, for a kind that draws only some of them. */
+  private all: Route[] = [];
+  private showAll = false;
+
   setRoutes(routes: Route[]): void {
+    this.all = routes;
+    this.draw();
+  }
+
+  /** For a kind that draws only the lit routes: draw every one of them instead. */
+  setShowAll(on: boolean): void {
+    if (on === this.showAll) return;
+    this.showAll = on;
+    if (this.kind.onlyChosen) this.draw();
+  }
+
+  private draw(): void {
+    const routes = this.kind.onlyChosen && !this.showAll ? this.all.filter((r) => this.lit?.has(r.id)) : this.all;
     this.group.clearLayers();
-    const dark = isDark();
+    const dark = isDark(this.from);
     const interactive = this.kind.interactive !== false;
-    this.drawn = routes.map((route) => {
+    this.drawn = routes.map((route): Drawn => {
       // One polyline per kind of stretch, so an offshore stretch can be drawn differently from the rest.
       const lines: Drawn["lines"] = [];
       for (const offshore of [false, true]) {
@@ -110,11 +162,14 @@ export class RouteLayer {
             this.openCard(route, e.latlng);
           });
         }
-        line.addTo(this.group);
+        if (!this.kind.minZoom) line.addTo(this.group);
         lines.push({ line, offshore });
       }
       return { route, lines, emphasis: "normal" };
     });
+    this.shown = new Set(this.kind.minZoom ? [] : this.drawn);
+    this.applyZoom();
+    if (this.lit) this.restyle();
   }
 
   setVisible(on: boolean): void {
@@ -126,8 +181,11 @@ export class RouteLayer {
 
   /** Draw these routes bold and fade the rest; null puts every route back as it was. */
   setLit(ids: Set<string> | null): void {
-    this.lit = ids && ids.size > 0 ? ids : null;
-    this.restyle();
+    const next = ids && ids.size > 0 ? ids : null;
+    const same = next?.size === this.lit?.size && [...(next ?? [])].every((id) => this.lit?.has(id));
+    this.lit = next;
+    if (this.kind.onlyChosen && !this.showAll && !same) this.draw();
+    else this.restyle();
   }
 
   private hover(id: string | null): void {
@@ -146,7 +204,7 @@ export class RouteLayer {
   }
 
   private restyle(all = false): void {
-    const dark = isDark();
+    const dark = isDark(this.from);
     for (const d of this.drawn) {
       const e = this.emphasis(d.route);
       // Restyling a line redraws the canvas under it; hovering one route must not redraw all 4,000.
@@ -216,6 +274,8 @@ export class RouteLayer {
       return span;
     };
     this.kind.rows(route, cache?.frontmatter ?? {}, cache, add, link);
+    // A route with no note brings its own facts.
+    if (!note) for (const [k, v] of route.facts ?? []) add(k, v);
 
     el.createDiv({ cls: "brewin-atlas-popup-coord", text: this.kind.footnote });
 
@@ -225,6 +285,8 @@ export class RouteLayer {
       open.addEventListener("click", (e) => this.events.onOpen(note.path, e.ctrlKey || e.metaKey));
       const rel = actions.createEl("button", { text: "Relations" });
       rel.addEventListener("click", () => this.events.onRelations(note.path));
+      const what = actions.createEl("button", { text: "What if…" });
+      what.addEventListener("click", (e) => this.events.onWhatIf(note.path, e));
     } else {
       const ext = this.kind.external?.(route);
       if (ext) actions.createEl("a", { text: ext.text, href: ext.href }).setAttr("target", "_blank");
@@ -377,6 +439,56 @@ export const RAIL_KIND: RouteKind = {
   footnote: "Route as mapped in OpenStreetMap.",
 };
 
+/**
+ * Railways (the network, not only the resource lines), in strong colours so they read over the map's roads: the
+ * national network in signal red and a little heavier, metro lines in their own colours, light rail and trams in
+ * sky blue, heritage lines lime, freight-only dark gold, disused track a muted blue, dismantled track faint grey and
+ * dotted — kept clear of the pipelines' orange (gas) and greens (oil), which can be on at the same time.
+ * Each light step is dark enough to show on the pale map tiles; each dark step light enough for the dark ones.
+ */
+export const RAILNET_KIND: RouteKind = {
+  id: "railnet",
+  label: "Railway",
+  // Main lines from the continent down; the rest as you zoom in.
+  minZoom: (route) => railMinZoom(route.type),
+  style: (route, _offshore, e, dark) => {
+    const t = route.type ?? "";
+    const own = /^#[0-9a-f]{6}$/i.test(route.colour) && route.colour !== DEFAULT_ROUTE_COLOUR;
+    const colour =
+      t === "Metro" ? (own ? route.colour : dark ? "#8fa8ff" : "#1f3fbf")
+      : t === "Light rail" || t === "Tram" || t === "Funicular" || t === "Monorail" ? (own ? route.colour : dark ? "#4fc3f7" : "#0277bd")
+      : t === "Heritage" ? (dark ? "#b5e655" : "#5c8f00")
+      : t === "Freight only" ? (dark ? "#f2c14e" : "#a87800")
+      : t === "Disused" ? (dark ? "#9fb0d8" : "#6274a8")
+      : t === "Dismantled" ? (dark ? "#9a9a9a" : "#7a7a7a")
+      : dark ? "#ff5c5c" : "#d4202a";
+    const weight = t === "National network" ? 3 : t === "Metro" ? 2.8 : t === "Freight only" || t === "Heritage" ? 2.4 : t === "Dismantled" ? 1.2 : 2;
+    return {
+      color: colour,
+      weight: e === "strong" ? weight + 2 : weight,
+      opacity: e === "strong" ? 1 : e === "faded" ? 0.08 : t === "Dismantled" ? 0.3 : t === "Disused" ? 0.6 : 0.9,
+      dashArray: t === "Dismantled" ? "2 4" : t === "Disused" ? "4 4" : t === "Heritage" ? "7 3" : dashOf(route, "6 5"),
+      lineCap: "round",
+    };
+  },
+  rows: (route, fm, _cache, add, link) => {
+    if (route.type) add("Kind", route.type);
+    if (fm.Status && fm.Status !== "Open") add("Status", String(fm.Status));
+    const maint = link("Maintainer");
+    if (maint) add("Maintained by", maint);
+    else if (typeof fm.Maintainer === "string") add("Maintained by", fm.Maintainer);
+    const owner = link("Owner");
+    if (owner) add("Owned by", owner);
+    else if (typeof fm.Owner === "string") add("Owned by", fm.Owner);
+    const ops = link("Operators");
+    if (ops) add("Operators", ops);
+    else if (Array.isArray(fm.Operators)) add("Operators", fm.Operators.map(String).join(", "));
+    if (num(fm.Length)) add("Length", `${num(fm.Length)} km`);
+    if (fm.Electrification) add("Electrified", String(fm.Electrification));
+  },
+  footnote: "Line as mapped in OpenStreetMap; operators are the passenger services mapped over it.",
+};
+
 /** Shipping lanes: the sea's background wiring — no notes, never tapped, heavier for the major lanes. */
 export const SEA_LANE_KIND: RouteKind = {
   id: "sealanes",
@@ -395,14 +507,55 @@ export const SEA_LANE_KIND: RouteKind = {
   footnote: "Shipping lanes after the CIA's Map of the World's Oceans, georeferenced by P. Benden (CC BY 4.0).",
 };
 
+/** Modelled trade corridors between major ports, coloured by cargo. */
+export const SHIPPING_KIND: RouteKind = {
+  id: "shipping",
+  label: "Shipping route",
+  style: (route, _offshore, e) => ({
+    color: route.colour,
+    weight: e === "strong" ? 4 : 2.2,
+    opacity: e === "faded" ? 0.15 : e === "strong" ? 1 : 0.75,
+    // Dashed: the line is modelled, not surveyed.
+    dashArray: "8 5",
+  }),
+  rows: (_route, fm, _cache, add, link) => {
+    if (typeof fm.cargo === "string") add("Cargo", fm.cargo);
+    if (typeof fm["trade group"] === "string") add("Trade group", fm["trade group"]);
+    const ports = link("Ports");
+    if (ports) add("Calls at", ports);
+    const chokepoints = link("Chokepoints");
+    if (chokepoints) add("Passes", chokepoints);
+    if (typeof fm["length km"] === "number") add("Length", `${fm["length km"].toLocaleString("en-GB")} km`);
+  },
+  footnote: "A modelled corridor: the path is the shortest along a sea-lane network, not where any ship sails.",
+};
+
+/** Airline routes between airports: great-circle arcs, cargo-only and old ones told apart. */
+export const FLIGHT_KIND: RouteKind = {
+  id: "flights",
+  label: "Airline route",
+  onlyChosen: true,
+  style: (route, _offshore, e) => ({
+    color: route.colour,
+    weight: e === "strong" ? 2 : 1,
+    opacity: e === "strong" ? 0.85 : e === "faded" ? 0.05 : 0.25,
+    // Dashed: known only from the 2014 list.
+    dashArray: route.type === "2014 snapshot" ? "4 4" : undefined,
+  }),
+  rows: (route, _fm, _cache, add) => {
+    if (route.type) add("From", route.type);
+  },
+  footnote: "A great-circle arc between two airports, not the path flown.",
+};
+
 /** Every kind, by the id its settings use. */
 export const ROUTE_KINDS: Record<string, RouteKind> = Object.fromEntries(
-  [SEA_LANE_KIND, RAIL_KIND, POWER_KIND, OIL_KIND, GAS_KIND, CABLE_KIND].map((k) => [k.id, k])
+  [SEA_LANE_KIND, SHIPPING_KIND, RAILNET_KIND, RAIL_KIND, POWER_KIND, OIL_KIND, GAS_KIND, CABLE_KIND, FLIGHT_KIND].map((k) => [k.id, k])
 );
 
 /** A route's look for the layer panel: on land and under the sea where they differ, or a few of its routes' colours. */
-export function routeSwatch(kind: RouteKind, routes: Route[]): { colour: string; weight: number }[] {
-  const dark = isDark();
+export function routeSwatch(kind: RouteKind, routes: Route[], from?: Element): { colour: string; weight: number }[] {
+  const dark = isDark(from);
   const blank: Route = { id: "", name: "", note: null, status: null, type: null, colour: "", parts: [], offshore: [] };
   const out: { colour: string; weight: number }[] = [];
   const add = (route: Route, offshore: boolean) => {

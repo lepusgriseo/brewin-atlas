@@ -9,6 +9,8 @@ import { pathSummary } from "./connections/format";
 import { GraphPath } from "./connections/types";
 import { colorForField } from "./fieldColors";
 import { focusCandidates, isVirtual } from "./graph";
+import { leaders } from "./dashboard";
+import { renderNav } from "./shell";
 import type BrewinAtlasPlugin from "./main";
 import { whenShown } from "./visibility";
 import { NotePickerModal } from "./notePickerModal";
@@ -254,13 +256,39 @@ export class RelationsView extends ItemView {
     if (path && this.plugin.graph().nodes.has(path)) this.setFocus(path, false);
   }
 
+  /** Somewhere to begin: the notes last open, and the countries with the most places. */
+  private renderStart(): void {
+    const el = this.emptyEl;
+    if (!el) return;
+    el.empty();
+    el.createDiv({ cls: "brewin-atlas-starter-title", text: "Pick a note to see everything it is tied to" });
+    const folders = this.plugin.settings.worldFolders.map((f) => `${f.replace(/\/+$/, "")}/`);
+    const recent = this.app.workspace.getLastOpenFiles().filter((p) => folders.some((f) => p.startsWith(f))).slice(0, 6);
+    const countries = leaders(this.plugin.dashboardNow()?.countries ?? [], null, 10)
+      .map((c) => this.app.metadataCache.getFirstLinkpathDest(c.label, "")?.path)
+      .filter((p): p is string => !!p);
+    const group = (title: string, paths: string[], family: number): void => {
+      if (!paths.length) return;
+      el.createDiv({ cls: "brewin-atlas-insight-label", text: title });
+      const row = el.createDiv({ cls: "brewin-atlas-starter-chips" });
+      for (const path of paths) {
+        const b = row.createEl("button", { cls: `brewin-atlas-foot-chip brewin-atlas-fam-${family}`, text: path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/, "") });
+        b.addEventListener("pointerdown", (e) => e.stopPropagation());
+        b.addEventListener("click", () => this.setFocus(path));
+      }
+    };
+    group("Open lately", recent, 1);
+    group("Countries with the most places", countries, 5);
+    const find = el.createEl("button", { cls: "brewin-atlas-starter-all", text: "Find any note" });
+    find.addEventListener("pointerdown", (e) => e.stopPropagation());
+    find.addEventListener("click", () => this.pickFocus());
+  }
+
   // ── Header ───────────────────────────────────────────────────────────────
 
   private renderHeader(root: HTMLElement): void {
+    renderNav(root, "relations", this.plugin);
     const header = root.createDiv({ cls: "brewin-atlas-header brewin-atlas-relations-header" });
-    const brand = header.createDiv({ cls: "brewin-atlas-header-brand" });
-    setIcon(brand.createSpan({ cls: "brewin-atlas-header-icon" }), "git-fork");
-    brand.createSpan({ cls: "brewin-atlas-header-title", text: "Relations" });
 
     this.backBtn = header.createEl("button", { cls: "brewin-atlas-header-btn" });
     setIcon(this.backBtn, "chevron-left");
@@ -343,6 +371,13 @@ export class RelationsView extends ItemView {
       if (this.focus) void this.plugin.showFilterOnMap(this.focus, this.hops);
     });
 
+    const typedBtn = header.createEl("button", { cls: "brewin-atlas-header-btn brewin-atlas-first-row" });
+    setIcon(typedBtn, "list-tree");
+    typedBtn.setAttr("aria-label", "Typed relations of this note");
+    typedBtn.addEventListener("click", () => {
+      if (this.focus) this.plugin.showTypedRelations(this.focus);
+    });
+
     const fitBtn = header.createEl("button", { cls: "brewin-atlas-header-btn" });
     setIcon(fitBtn, "scan-search");
     fitBtn.setAttr("aria-label", "Fit everything on screen");
@@ -391,6 +426,13 @@ export class RelationsView extends ItemView {
       );
       menu.addSeparator();
     }
+    menu.addItem((i) =>
+      i
+        .setTitle("Typed relations…")
+        .setIcon("list-tree")
+        .setDisabled(!this.focus)
+        .onClick(() => this.focus && this.plugin.showTypedRelations(this.focus))
+    );
     menu.addItem((i) =>
       i
         .setTitle("Compare with…")
@@ -846,7 +888,7 @@ export class RelationsView extends ItemView {
     if (this.hopsSlider) this.hopsSlider.disabled = this.compare !== null;
 
     if (!this.focus) {
-      this.emptyEl?.setText("Choose a note to see what connects to it.");
+      this.renderStart();
       this.emptyEl?.removeClass("is-hidden");
       this.svg.addClass("is-hidden");
       this.legendEl?.empty();
@@ -1296,7 +1338,10 @@ export class RelationsView extends ItemView {
     circle.addClass("brewin-atlas-relations-node-dot");
     // The focus keeps the theme accent colour regardless of field — it has none, being the
     // thing everything else here is related *to* rather than related by way of.
-    if (node.field) circle.style.stroke = colorForField(node.field, knownOrder);
+    if (node.field) {
+      circle.style.stroke = colorForField(node.field, knownOrder);
+      circle.style.setProperty("--dot", colorForField(node.field, knownOrder));
+    }
     g.appendChild(circle);
 
     const label = activeDocument.createElementNS(SVG_NS, "text");

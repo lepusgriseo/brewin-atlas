@@ -15,6 +15,8 @@ import { coOccurring } from "./cooccurrence";
 import { isoDate, relativeDays } from "./dates";
 import { Digest, articleDay, pinsNaming, weekLabel, weekStart, weeksWithNews } from "./digest";
 import { neverCovered, quietWatches } from "./gaps";
+import { drawShares, stack } from "./charts";
+import { renderNav } from "./shell";
 import type BrewinAtlasPlugin from "./main";
 import { whenShown } from "./visibility";
 import { movers } from "./trends";
@@ -22,19 +24,31 @@ import { Article, ENTITY_KIND_LABELS, Entity, EntityKind } from "./feedTypes";
 import { RunDigestModal } from "./runModal";
 import { unavailableReason } from "./runner";
 import { AnalyticsTab } from "./settings";
+import { countryOf, diversity, singlePoints } from "./chokepoints";
 import { EdgeType, LinkGraph } from "./types";
 import { CaptureUrlModal } from "./urlCapture";
 import { notesInAll } from "./notesIn";
+import { describeRow, Mark, scorecard } from "./predictions";
 import { runAsync } from "./runAsync";
+import { ageText, niceDate } from "./sources";
+import { TrustReport } from "./trustReport";
+import { renderUpdates } from "./updatesView";
 
 export const ANALYTICS_VIEW_TYPE = "brewin-atlas-analytics";
 /** What the view was called while it was the Brewin Intel dashboard — see `main.ts`. */
 export const LEGACY_INTEL_VIEW_TYPE = "brewin-atlas-intel";
 
+/** How near a route must run to count as passing a chokepoint. */
+export const CHOKEPOINT_KM = 60;
+
 const TABS: { id: AnalyticsTab; label: string; icon: string }[] = [
   { id: "structure", label: "Structure", icon: "git-fork" },
   { id: "coverage", label: "Coverage", icon: "clipboard-list" },
+  { id: "trust", label: "Trust", icon: "shield-check" },
+  { id: "chokepoints", label: "Chokepoints", icon: "unplug" },
   { id: "links", label: "Suggested links", icon: "link" },
+  { id: "predictions", label: "Predictions", icon: "target" },
+  { id: "updates", label: "Updates", icon: "inbox" },
   { id: "news", label: "News", icon: "globe" },
 ];
 
@@ -91,13 +105,21 @@ export class AnalyticsView extends ItemView {
     root.addClass("brewin-atlas-analytics");
 
     const tab = this.plugin.settings.analytics.lastTab;
+    renderNav(root, "analytics", this.plugin);
     this.renderTabs(root, tab);
-    const body = root.createDiv({ cls: "brewin-atlas-analytics-body" });
+    const body = root.createDiv({ cls: `brewin-atlas-analytics-body is-${tab}` });
 
+    // Drawn first and measured after: a section whose rows all count the same thing gets bars behind them.
+    const measure = () => drawShares(body);
     if (tab === "structure") this.renderStructure(body);
     else if (tab === "coverage") this.renderCoverage(body);
+    else if (tab === "trust") void this.renderTrust(body).then(measure);
+    else if (tab === "chokepoints") void this.renderChokepoints(body).then(measure);
     else if (tab === "links") this.renderSuggestions(body);
+    else if (tab === "predictions") void this.renderPredictions(body);
+    else if (tab === "updates") renderUpdates(body, { app: this.app, updates: this.plugin.updates, openNote: (path, newTab) => this.openNote(path, newTab) });
     else this.renderNews(body);
+    measure();
   }
 
   private renderTabs(root: HTMLElement, current: AnalyticsTab): void {
@@ -426,6 +448,226 @@ export class AnalyticsView extends ItemView {
     for (const citer of target.citers.slice(0, 6)) this.noteLink(chips, citer.title, citer.path, "brewin-atlas-intel-chip");
   }
 
+  // ── Trust ──────────────────────────────────────────────────────────────────
+
+  private async renderTrust(root: HTMLElement): Promise<void> {
+    const waiting = root.createDiv({ cls: "brewin-atlas-intel-empty", text: "Reading every record…" });
+    const report = await this.plugin.trustReport(this.today());
+    // Another tab, or a redraw, may have taken the place while it was being worked out.
+    if (!waiting.isConnected) return;
+    waiting.remove();
+    const n = (x: number) => x.toLocaleString("en-GB");
+
+    const counts = this.section(root, "What can be relied on", `${n(report.total)} records`);
+    stack(counts, [
+      { name: "Verified", value: report.verified, family: 3 },
+      { name: "Sourced", value: report.sourced, family: 1 },
+      { name: "Written by a model", value: report.unverifiedModel, family: 0 },
+      { name: "No source", value: report.unverifiedNoSource, family: 5 },
+    ]).addClass("is-tall");
+    for (const [label, value] of [
+      ["Verified: checked by a person", report.verified],
+      ["Sourced: cited, not checked", report.sourced],
+      ["Unverified: written by a model", report.unverifiedModel],
+      ["Unverified: no source", report.unverifiedNoSource],
+    ] as const) this.trustRow(counts, label, n(value)).addClass("is-keyed");
+
+    if (report.bySource.length) this.renderSourceAges(root, report, n);
+
+    const queue = this.section(root, "Check these first", "The most connected unverified records");
+    if (!report.queue.length) this.empty(queue, "Nothing unverified.");
+    for (const q of report.queue) {
+      const row = this.trustRow(queue, q.title, `${n(q.relations)} relations, ${n(q.links)} links${q.model ? "" : ", no source"}`, q.path, q.data);
+      this.checkButton(row, q.path, q.title);
+    }
+
+    if (report.recheck.length) {
+      const again = this.section(root, "Check these again", `${n(report.recheckCount)} sourced records are past how long their facts stay fresh; the most connected first`);
+      for (const q of report.recheck) {
+        const row = this.trustRow(again, q.title, `${ageText(q.ageMonths).replace(" old", "")}: ${q.stale.join(", ")}`, q.path, q.data);
+        this.checkButton(row, q.path, q.title);
+      }
+    }
+
+    const stale = this.section(root, "Overdue a re-check", "By how fast each kind of fact moves");
+    for (const s of report.stale) this.trustRow(stale, s.kind, n(s.count));
+    if (!report.stale.length) {
+      this.empty(stale, report.nextDue ? `Nothing yet. The first falls due in ${report.nextDue}.` : "Nothing is dated, or there are no half-lives.");
+    }
+
+    const sources = this.section(root, "Resting on one source", "How much of the atlas each source carries");
+    for (const s of report.sources) this.trustRow(sources, s.source, `${n(s.count)} (${Math.round((s.count / report.total) * 100)}%)`);
+
+    const orphans = this.section(root, "Inert pins", "Data pins with no relation at all");
+    if (!(await this.plugin.relations.open())) {
+      this.empty(orphans, "Needs the relation index: run “Rebuild the relation index”.");
+      return;
+    }
+    this.trustRow(orphans, "No relations", n(report.orphanCount));
+    this.trustRow(orphans, "Only say where they are", n(report.placeOnlyCount));
+    for (const o of report.orphans) this.trustRow(orphans, o.title, "", o.path, true);
+  }
+
+  /** Every source: how old its facts are, when it falls due, and what the last spot check found. */
+  private renderSourceAges(root: HTMLElement, report: TrustReport, n: (x: number) => string): void {
+    const box = this.section(root, "How old each source is", "Date the facts were true, not the day they were fetched. Overdue first");
+    for (const s of report.bySource) {
+      const when = s.newest ? `${niceDate(s.newest)}, ${ageText(s.ageMonths ?? 0)}` : "no date";
+      let due = "";
+      if (s.dueMonths !== null) due = s.dueMonths < 0 ? `overdue by ${ageText(-s.dueMonths).replace(" old", "")}` : `due in ${ageText(s.dueMonths).replace(" old", "")}`;
+      else if (s.refreshMonths === 0 && s.ageMonths !== null) due = "not refreshed";
+      const row = this.trustRow(box, s.name, n(s.count));
+      const entry = this.plugin.sources.entries.find((e) => e.id === s.id);
+      if (entry) {
+        const spot = row.createEl("button", { cls: "brewin-atlas-trust-btn", text: "Spot check" });
+        spot.addEventListener("click", () => void this.plugin.spotCheck(entry, () => this.render()));
+      }
+      const sub = [when, due, s.oldest && s.oldest !== s.newest ? `oldest ${niceDate(s.oldest)}` : "", s.undated && s.newest ? `${n(s.undated)} undated` : "", s.lastSpotCheck ? `spot check: ${s.lastSpotCheck}` : ""]
+        .filter(Boolean)
+        .join(" · ");
+      box.createDiv({ cls: `brewin-atlas-trust-sub${s.dueMonths !== null && s.dueMonths < 0 ? " is-overdue" : ""}`, text: sub });
+    }
+  }
+
+  // ── Predictions ────────────────────────────────────────────────────────────
+
+  /** What saved answers expected, set against what has happened since. */
+  private renderPredictions(root: HTMLElement): void {
+    const items = this.plugin.scenarios.predictionItems();
+    const intro = this.section(root, "Predictions", "Saved answers freeze what the playbooks expect, with a date it is due");
+    if (!items.length) {
+      this.empty(intro, "Nothing saved yet. Save a What if… or an Ask Atlas answer where a pattern applies, and what it expects is kept here.");
+      return;
+    }
+    this.empty(intro, "An event on file that matches counts as it coming true. A window that ended with none is not a miss: the vault only holds what was recorded, so you mark it.");
+
+    const rows = scorecard(items);
+    const board = this.section(root, "By pattern", "How your calls have gone");
+    for (const r of rows) this.trustRow(board, `${r.playbook} · ${r.outcome.replace(/-/g, " ")}`, describeRow(r) ?? "");
+
+    const group = (title: string, sub: string, keep: (s: string) => boolean, buttons: boolean): void => {
+      const list = items.filter((i) => keep(i.v.state)).sort((a, b) => a.p.due.localeCompare(b.p.due));
+      if (!list.length) return;
+      const box = this.section(root, title, `${list.length.toLocaleString("en-GB")} ${sub}`);
+      for (const { p, v, path } of list) {
+        const row = box.createDiv({ cls: "brewin-atlas-trust-row brewin-atlas-prediction" });
+        const text = row.createDiv({ cls: "brewin-atlas-prediction-text" });
+        const a = text.createEl("a", { text: path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/, "") });
+        a.addEventListener("click", (e) => {
+          e.preventDefault();
+          this.openNote(path, e.ctrlKey || e.metaKey);
+        });
+        text.createDiv({ cls: "brewin-atlas-prediction-what", text: `${p.playbook}: ${p.outcome.replace(/-/g, " ")}` });
+        text.createDiv({ cls: "brewin-atlas-prediction-when", text: `Made ${p.made}, due ${p.due}${v.event ? `. On file: ${v.event.id} (${v.event.date})` : ""}` });
+        if (v.event) this.eventSources(text, v.event.id);
+        const actions = row.createDiv({ cls: "brewin-atlas-prediction-actions" });
+        const mark = (label: string, value: Mark | null): void => {
+          const b = actions.createEl("button", { cls: "brewin-atlas-prediction-btn", text: label });
+          b.addEventListener("click", () => void this.plugin.scenarios.markPrediction(path, p.id, value).then(() => window.setTimeout(() => this.render(), 400)));
+        };
+        if (buttons) {
+          mark("Came true", "came-true");
+          mark("Did not", "did-not");
+        } else mark("Undo", null);
+      }
+    };
+    group("To mark", "past their date, or matched by an event", (s) => s === "to-mark" || s === "seen", true);
+    group("Open", "still inside their window", (s) => s === "open", true);
+    group("Marked", "decided by you", (s) => s === "came-true" || s === "did-not", false);
+  }
+
+  /** The event that matched a call, with the links it rests on. */
+  private eventSources(parent: HTMLElement, id: string): void {
+    const file = this.app.metadataCache.getFirstLinkpathDest(id, "");
+    if (!file) return;
+    const el = parent.createDiv({ cls: "brewin-atlas-prediction-when" });
+    const open = el.createEl("a", { text: "The event" });
+    open.addEventListener("click", (e) => {
+      e.preventDefault();
+      this.openNote(file.path, e.ctrlKey || e.metaKey);
+    });
+    const links = [this.app.metadataCache.getFileCache(file)?.frontmatter?.source as unknown].flat().filter((u): u is string => typeof u === "string" && /^https?:\/\//i.test(u));
+    for (const u of links.slice(0, 5)) {
+      el.createSpan({ text: " · " });
+      el.createEl("a", { text: new URL(u).hostname.replace(/^www\./, ""), href: u, attr: { target: "_blank", rel: "noopener" } });
+    }
+  }
+
+  private trustRow(parent: HTMLElement, label: string, value: string, path?: string, data?: boolean): HTMLElement {
+    const row = parent.createDiv({ cls: "brewin-atlas-trust-row" });
+    if (path) {
+      const a = row.createEl("a", { text: label });
+      a.addEventListener("click", (e) => {
+        e.preventDefault();
+        if (data) void this.plugin.revealPlace(path);
+        else this.openNote(path, e.ctrlKey || e.metaKey);
+      });
+    } else row.createSpan({ text: label });
+    row.createSpan({ cls: "brewin-atlas-trust-value", text: value });
+    return row;
+  }
+
+  /** A button at the end of a Trust row that opens "Mark as checked" for that record. */
+  private checkButton(row: HTMLElement, path: string, title: string): void {
+    const b = row.createEl("button", { cls: "brewin-atlas-trust-btn", text: "Mark as checked" });
+    b.addEventListener("click", () => this.plugin.checkRecord(path, title, () => this.render()));
+  }
+
+  // ── Chokepoints ────────────────────────────────────────────────────────────
+
+  private async renderChokepoints(root: HTMLElement): Promise<void> {
+    const waiting = root.createDiv({ cls: "brewin-atlas-intel-empty", text: "Reading every place and route…" });
+    const got = await this.plugin.exposure();
+    if (!waiting.isConnected) return;
+    waiting.remove();
+    const n = (x: number) => x.toLocaleString("en-GB");
+    const show = (label: string, paths: string[]) => void this.plugin.showPaths(label, paths);
+
+    const straits = this.section(root, "Narrow places", `Live routes running within ${CHOKEPOINT_KM} km, worked out from their lines`);
+    for (const c of got.chokepoints) {
+      const count = (k: string) => c.routes[k]?.length ?? 0;
+      const top = c.exposed.slice(0, 3).map((e) => `${e.country} ${e.through}/${e.of}`);
+      const value = `${count("cables")} cables, ${count("gas") + count("oil")} pipelines, ${count("shipping")} shipping routes${top.length ? `; ${top.join(", ")}` : ""}`;
+      const landings = [...new Set((c.routes.cables ?? []).flatMap((r) => got.nets.cables.routes.get(r)?.places ?? []))];
+      this.chokeRow(straits, c.title, value, () => show(c.title, [c.path, ...landings]));
+    }
+
+    for (const [key, title, note] of [
+      ["cables", "Submarine cables: single points of failure", "Sites and cables whose loss alone parts the most landing sites from the network"],
+      ["pipelines", "Pipelines: single points of failure", "Only partly joined up in the data: read with care"],
+    ] as const) {
+      const body = this.section(root, title, note);
+      for (const p of singlePoints(got.nets[key], 15)) {
+        this.chokeRow(body, p.label, `${p.kind === "place" ? "site" : "route"}, cuts off ${n(p.cut)}`, () =>
+          show(`Cut off without ${p.label}`, [...(p.kind === "place" ? [p.id] : []), ...p.lost])
+        );
+      }
+    }
+
+    const one = this.section(root, "Countries with one way out", "By submarine cable only: overland links are not in the data");
+    const countries = [...new Set([...got.nets.cables.places.values()].map((p) => countryOf(p.pin)).filter((c): c is string => !!c))].sort();
+    let found = 0;
+    for (const country of countries) {
+      const d = diversity(got.nets.cables, country);
+      if (!d.single.length) continue;
+      found++;
+      this.chokeRow(one, country, `${d.sites.length} sites, ${d.routes.length} cables; all through ${d.single.map((s) => s.label).slice(0, 2).join(" and ")}`, () =>
+        show(`${country}: landing sites`, d.sites)
+      );
+    }
+    if (!found) this.empty(one, "None.");
+  }
+
+  private chokeRow(parent: HTMLElement, label: string, value: string, onMap: () => void): void {
+    const row = parent.createDiv({ cls: "brewin-atlas-trust-row" });
+    const a = row.createEl("a", { text: label });
+    a.addEventListener("click", (e) => {
+      e.preventDefault();
+      onMap();
+    });
+    row.createSpan({ cls: "brewin-atlas-trust-value", text: value });
+  }
+
   // ── Building blocks ────────────────────────────────────────────────────────
 
   private section(root: HTMLElement, title: string, subtitle?: string): HTMLElement {
@@ -608,6 +850,7 @@ export class AnalyticsView extends ItemView {
         // is worth asking for, so the dialog should not make the user retype it.
         new RunDigestModal(this.app, this.plugin.settings, this.quietSubjects(), {
           onFinished: () => this.plugin.invalidate(),
+          save: () => this.plugin.saveSettings(),
         }).open();
       });
     }

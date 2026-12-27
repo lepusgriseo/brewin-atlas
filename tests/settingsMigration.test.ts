@@ -41,7 +41,8 @@ test("migration: values the user set by hand survive", () => {
   const s = migrateSettings(V1, LEGACY_LINKS);
   assert.equal(s.relationsHops, 1);
   assert.equal(s.relationsRingSpacing, 260);
-  assert.deepEqual(s.facetFields, V1.facetFields);
+  // Kept in the user's order; version 4 only appends the two mobile-mast network fields.
+  assert.deepEqual(s.facetFields, [...V1.facetFields, "Networks now", "Networks 2012", "Served by"]);
   assert.equal(s.atlasFolder, "05_Resources/Atlas");
 });
 
@@ -159,4 +160,22 @@ test("the guide is for new installs: anyone with settings has already found the 
   assert.equal(migrateSettings(null, null).guideSeen, false);
   assert.equal(migrateSettings(V1, null).guideSeen, true);
   assert.equal(migrateSettings({ ...V1, guideSeen: false }, null).guideSeen, false);
+});
+
+test("version 4: a saved facet list gains the mobile mast network fields once, after the user's own", () => {
+  const s = migrateSettings({ ...V1, settingsVersion: 3, facetFields: ["Owner", "Country"] } as never, null);
+  assert.deepEqual(s.facetFields, ["Owner", "Country", "Networks now", "Networks 2012", "Served by"]);
+  // Already at the current version: a list the user trimmed stays trimmed.
+  const t = migrateSettings({ ...V1, settingsVersion: 5, facetFields: ["Owner"] } as never, null);
+  assert.deepEqual(t.facetFields, ["Owner"]);
+  // No duplicates if they were added by hand first.
+  const u = migrateSettings({ ...V1, settingsVersion: 3, facetFields: ["Networks now"] } as never, null);
+  assert.deepEqual(u.facetFields, ["Networks now", "Networks 2012", "Served by"]);
+});
+
+test("version 5: a saved facet list gains Served by once", () => {
+  const s = migrateSettings({ ...V1, settingsVersion: 4, facetFields: ["Owner"] } as never, null);
+  assert.deepEqual(s.facetFields, ["Owner", "Served by"]);
+  const t = migrateSettings({ ...V1, settingsVersion: 5, facetFields: ["Owner"] } as never, null);
+  assert.deepEqual(t.facetFields, ["Owner"]);
 });

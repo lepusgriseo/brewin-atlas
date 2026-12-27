@@ -13,6 +13,8 @@ import { pinRoots, rootOf } from "./pinRoots";
 import { BrewinAtlasSettings } from "./settings";
 import { AtlasInput, LinkValue, NoteInput, Pin } from "./types";
 import { notesInAll } from "./notesIn";
+import { DataPinSource } from "./dataSource";
+import { FrontmatterLink, frontmatterLinks, tagsOf } from "./dataPins";
 
 export interface AtlasSnapshot {
   input: AtlasInput;
@@ -66,12 +68,16 @@ export class AtlasStore {
   private cache: AtlasSnapshot | null = null;
   /** What the last full build took, in ms. The plugin spaces refreshes out by it. */
   lastBuildMs = 0;
+  /** Told of every finished build. */
+  onBuilt: ((snapshot: AtlasSnapshot) => void) | null = null;
   /** Link targets resolved during one build, by source folder: every note in `Hydropower/Germany` names `[[Germany]]`. */
   private resolved = new Map<string, string | null>();
 
   constructor(
     private app: App,
-    private settings: BrewinAtlasSettings
+    private settings: BrewinAtlasSettings,
+    /** Pins kept as data rather than notes. Without one (tests, fixtures) the store reads notes only. */
+    private data: DataPinSource | null = null
   ) {}
 
   /** A build under way: in slices while the app goes on, or finished on the spot by whoever cannot wait. */
@@ -102,6 +108,8 @@ export class AtlasStore {
   private advance(ms: number): void {
     if (this.cache) return;
     if (!this.run) {
+      // A build that cannot wait goes ahead without the data pins; the source calls back when they are read.
+      if (this.data && !this.data.isLoaded()) void this.data.load();
       this.resolved.clear();
       this.spent = 0;
       this.run = this.steps();
@@ -115,6 +123,7 @@ export class AtlasStore {
         this.run = null;
         this.resolved.clear();
         this.lastBuildMs = this.spent + took;
+        this.onBuilt?.(step.value);
         return;
       }
       if (took >= ms) {
@@ -132,6 +141,8 @@ export class AtlasStore {
     if (this.cache) return Promise.resolve();
     this.preparing ??= (async () => {
       try {
+        // Waiting for the data files first draws the map once, with everything, rather than twice.
+        if (this.data && !this.data.isLoaded()) await this.data.load();
         while (!this.cache) {
           this.advance(12);
           if (!this.cache) await new Promise((r) => window.setTimeout(r, 0));
@@ -226,6 +237,50 @@ export class AtlasStore {
       });
     }
 
+    // Pins kept as data. A note at the same path wins: it is what "Make a note" leaves behind.
+    const atlas = this.settings.atlasFolder.replace(/\/+$/, "");
+    for (const entry of this.data?.all() ?? []) {
+      if (++n % 200 === 0) yield;
+      if (seen.has(entry.path)) continue;
+      seen.add(entry.path);
+      const fm = entry.record.fm;
+      const fl = frontmatterLinks(fm);
+      const tags = tagsOf(fm).filter(isWellFormedTag);
+      const note: NoteInput = new StoreNote(
+        {
+          path: entry.path,
+          title: entry.record.name,
+          folder: entry.folder.startsWith(atlas + "/") ? entry.folder.slice(atlas.length + 1) : entry.folder,
+          rawLocation: fm[this.settings.locationField],
+          requiresLocation: true,
+          tags,
+          rawTags: fm.tags,
+          fields: this.readFields(fl, entry.path),
+        },
+        () => this.dataLinks(fl, entry.record.links, entry.path).links,
+        () => this.dataLinks(fl, entry.record.links, entry.path).dangling
+      );
+      notes.push(note);
+      const parsed = parseCoord(note.rawLocation);
+      if (!parsed.ok) {
+        rejected.push({ path: entry.path, title: entry.record.name, reason: parsed.reason, raw: parsed.raw });
+        continue;
+      }
+      const category = deriveCategory(note, this.settings.categories);
+      if (!kindShown(category, this.settings.layerFamilies)) continue;
+      pins.push({
+        path: entry.path,
+        title: entry.record.name,
+        coord: parsed.coord,
+        category,
+        tags,
+        fields: note.fields,
+        state: pinState(fm.Status ?? fm.status),
+        frontmatter: fm,
+        data: true,
+      });
+    }
+
     return { input: { notes, entityNotes: this.entityNotesInScope() }, pins, rejected };
   }
 
@@ -279,6 +334,26 @@ export class AtlasStore {
     return Object.keys(this.app.metadataCache.resolvedLinks[file.path] ?? {}).filter(
       (p) => p !== hierarchyTarget
     );
+  }
+
+  /**
+   * A data pin's outgoing links, as a note's would be: frontmatter links and body links, resolved, minus the
+   * hierarchy field's target; and the ones that resolve to nothing.
+   */
+  private dataLinks(fl: FrontmatterLink[], body: string[] | undefined, sourcePath: string): { links: string[]; dangling: string[] } {
+    const links = new Set<string>();
+    const dangling = new Set<string>();
+    const add = (link: string) => {
+      const dest = this.app.metadataCache.getFirstLinkpathDest(link, sourcePath)?.path ?? null;
+      if (dest) links.add(dest);
+      else dangling.add(link);
+    };
+    for (const l of fl) if (fieldNameOf(l.key) !== this.settings.hierarchyField) add(l.link);
+    for (const l of body ?? []) add(l);
+    const up = fl.find((l) => fieldNameOf(l.key) === this.settings.hierarchyField);
+    const upDest = up ? this.app.metadataCache.getFirstLinkpathDest(up.link, sourcePath)?.path : null;
+    if (upDest) links.delete(upDest);
+    return { links: [...links], dangling: [...dangling] };
   }
 
   /**

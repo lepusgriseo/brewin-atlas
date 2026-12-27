@@ -71,6 +71,8 @@ export interface Pin {
   fields: Map<string, LinkValue[]>;
   /** Built, still coming, or not happening — from the note's `Status:`. Absent means built. */
   state?: "built" | "planned" | "gone";
+  /** On the time slider: shown because it is known to have existed by then, not because its start is known. */
+  knownBy?: boolean;
   /** Plain facts for the card (status, capacity, …), in display order. Built when a card opens, from `frontmatter`. */
   details?: [string, string][];
   /**
@@ -78,6 +80,8 @@ export interface Pin {
    * pin up front cost a tenth of the build on a quarter-million pins, for cards opened one at a time.
    */
   frontmatter?: Record<string, unknown>;
+  /** Kept in the atlas's data files rather than as a note (see dataPins.ts). Its path is where its note would be. */
+  data?: boolean;
 }
 
 export interface AtlasInput {

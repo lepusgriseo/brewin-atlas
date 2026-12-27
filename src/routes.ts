@@ -23,14 +23,18 @@ export interface Route {
   offshore: boolean[];
   /** A kind's own sub-type, if the file gives one: a sea lane's "Major", a power cable's "HVDC", a railway's cargo. */
   type: string | null;
+  /** Card rows for a route with no note (disused railway track, say): the file's own facts, in order. */
+  facts?: [string, string][];
+  /** The vault paths of the places it joins, for a route with no note: an airline route's two airports. */
+  ends?: string[];
 }
 
 /**
  * Pin fields that name the routes a place belongs to: a cable landing's `Cables:`, a pipeline end's or an LNG
- * terminal's `Pipelines:`, a converter station's `Power cables:`, a mine's or port's `Railways:`. Matching is by
+ * terminal's `Pipelines:`, a converter station's `Power cables:`, a mine's or port's `Railways:`, a port's `Shipping routes:`. Matching is by
  * note path, so one field can serve several kinds of route (gas and oil pipelines both use `Pipelines:`).
  */
-export const ROUTE_FIELDS = ["Cables", "Pipelines", "Power cables", "Railways"];
+export const ROUTE_FIELDS = ["Cables", "Pipelines", "Power cables", "Railways", "Shipping routes"];
 
 /** Used for a route whose colour is missing or not a plain hex colour. */
 export const DEFAULT_ROUTE_COLOUR = "#808080";
@@ -91,6 +95,10 @@ export function parseRoutes(text: string): Route[] {
       colour,
       parts,
       offshore,
+      ...(Array.isArray(props.ends) ? { ends: props.ends.filter((e): e is string => typeof e === "string") } : {}),
+      ...(Array.isArray(props.facts)
+        ? { facts: props.facts.filter((f): f is [string, string] => Array.isArray(f) && f.length === 2 && f.every((x) => typeof x === "string")) }
+        : {}),
     });
   }
   return [...byId.values()];
@@ -103,7 +111,7 @@ export function isPlannedRoute(route: Route): boolean {
 
 /** Cancelled, shelved, retired, mothballed or idle: on the record, but carrying nothing. */
 export function isGoneRoute(route: Route): boolean {
-  return /cancel|shelved|retired|mothball|idle|decommission|abandon/i.test(route.status ?? "");
+  return /cancel|shelved|retired|mothball|idle|decommission|abandon|disused|dismantled|closed/i.test(route.status ?? "");
 }
 
 /**
@@ -116,4 +124,34 @@ export function routesNamedBy(pin: Pin | undefined, routes: Route[], fields: str
   const paths = new Set(values.map((v) => v.path).filter((p): p is string => !!p));
   const lit = new Set(routes.filter((r) => r.note && paths.has(r.note)).map((r) => r.id));
   return lit.size > 0 ? lit : null;
+}
+
+/** The routes that start or finish at a place, by id. */
+export function routesEndingAt(path: string | null, routes: Route[]): Set<string> {
+  return new Set(path ? routes.filter((r) => r.ends?.includes(path)).map((r) => r.id) : []);
+}
+
+/**
+ * The lowest zoom at which a railway of this kind is drawn: main lines from the whole-continent view, the rest as you
+ * zoom in. Europe's trams and old trackbeds are hundreds of thousands of points; drawing them while a continent is in
+ * view only slows the map down.
+ */
+export function railMinZoom(type: string | null): number {
+  switch (type) {
+    case "Dismantled":
+    case "Tram":
+    case "Funicular":
+    case "Monorail":
+      return 10;
+    case "Disused":
+    case "Light rail":
+    case "Metro":
+      return 9;
+    case "Heritage":
+      return 8;
+    case "Freight only":
+      return 7;
+    default:
+      return 0;
+  }
 }

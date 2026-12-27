@@ -268,6 +268,42 @@
   resize: vertical;
 }
 
+
+.brewin-atlas-intel-presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin-bottom: 0.45rem;
+}
+
+.brewin-atlas-intel-presets-label {
+  min-width: 4.5rem;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.brewin-atlas-intel-presets button {
+  font-size: var(--font-ui-smaller);
+  cursor: pointer;
+}
+
+.brewin-atlas-intel-presets button[aria-pressed="true"] {
+  background-color: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+/* The boxes hold lines of words, so they sit under their names at full width. */
+.brewin-atlas-intel-run .brewin-atlas-intel-run-box {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.35rem;
+}
+
+.brewin-atlas-intel-run-box textarea {
+  width: 100%;
+}
+
 .brewin-atlas-intel-run-actions {
   display: flex;
   align-items: center;
@@ -453,3 +489,30 @@ body.is-phone .brewin-atlas-intel .brewin-atlas-digest-step {
   height: 44px;
   min-width: 44px;
 }
+
+/* Updates: claims from the feed, to apply or reject. Each state has a word and a mark, never colour alone. */
+.brewin-atlas-update-top, .brewin-atlas-update-group, .brewin-atlas-update-group > div { display: flex; flex-direction: column; gap: 0.6rem; min-width: 0; }
+.brewin-atlas-update-group { margin-bottom: 1.2rem; }
+.brewin-atlas-analytics .brewin-atlas-update-group button.brewin-atlas-update-group-title,
+.brewin-atlas-update-group-title { align-self: flex-start; height: auto; min-height: 2.25rem; padding: 0; border: 0; background: none; box-shadow: none; font-weight: 700; font-size: 1.05rem; }
+.brewin-atlas-analytics .brewin-atlas-update { gap: 0.4rem; border-left: 4px solid var(--background-modifier-border); }
+.brewin-atlas-analytics .brewin-atlas-update.is-confirmed { border-left-color: var(--color-green); }
+.brewin-atlas-analytics .brewin-atlas-update.is-conflict { border-left-color: var(--color-red); }
+.brewin-atlas-analytics .brewin-atlas-update.is-waiting { border-left-color: var(--color-orange); }
+.brewin-atlas-update-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem; }
+.brewin-atlas-update-mark { font-size: 0.75rem; font-weight: 700; color: var(--text-muted); }
+.brewin-atlas-update-name { font-weight: 700; }
+.brewin-atlas-update-move, .brewin-atlas-update-quote { user-select: text; overflow-wrap: anywhere; }
+.brewin-atlas-update-old { color: var(--text-muted); }
+.brewin-atlas-update-new { font-weight: 600; }
+.brewin-atlas-update-why, .brewin-atlas-update-meta { color: var(--text-muted); font-size: 0.8125rem; }
+.brewin-atlas-update-model { margin-left: 0.5rem; font-style: italic; }
+.brewin-atlas-update-report { padding-left: 0.7rem; border-left: 2px solid var(--background-modifier-border); }
+.brewin-atlas-update-option { padding: 0.5rem 0; border-top: 1px solid var(--background-modifier-border); }
+.brewin-atlas-update-changes label, .brewin-atlas-update-option > label { display: flex; align-items: center; gap: 0.5rem; }
+.brewin-atlas-update-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.4rem; }
+.brewin-atlas-update-btn { align-self: flex-start; height: auto; min-height: 2.25rem; }
+.brewin-atlas-update-btn.is-go { background: var(--interactive-accent); color: var(--text-on-accent); }
+body.is-phone .brewin-atlas-update-changes label,
+body.is-phone .brewin-atlas-update-option > label,
+body.is-phone .brewin-atlas-update-btn { min-height: 44px; }

@@ -6,6 +6,13 @@
 // worth testing is a safety one.
 
 export interface RunRequest {
+  /** From a feed preset; all empty without one. */
+  preset: string;
+  feeds: { name: string; url: string }[];
+  /** Words an item from a feed or Current events must have. */
+  terms: string[];
+  /** …and one of these as well. */
+  within: string[];
   start: string;
   end: string;
   topics: string[];
@@ -35,8 +42,15 @@ export function buildArgs(entryPath: string, request: RunRequest): string[] {
   ];
   // Omitted entirely when empty, so the script falls back to its config.yaml topics.
   if (request.topics.length > 0) {
-    args.push("--topics", ...request.topics);
+    args.push("--topics", ...request.topics.filter((t) => !t.startsWith("-")));
   }
+  // Joined with "=", so that a name starting with "-" is still a value.
+  if (request.preset) args.push(`--preset=${request.preset}`);
+  for (const f of request.feeds) args.push(`--feed=${f.name}|${f.url}`);
+  // A word starting with "-" would be read as an option, and these boxes can be typed in.
+  const words = (list: string[]) => list.filter((w) => !w.startsWith("-"));
+  if (words(request.terms).length) args.push("--terms", ...words(request.terms));
+  if (words(request.within).length) args.push("--also", ...words(request.within));
   args.push(...request.extraArgs);
   return args;
 }

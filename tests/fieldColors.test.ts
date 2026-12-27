@@ -9,9 +9,9 @@ test("the same field in the same known order always gets the same colour", () =>
   assert.equal(colorForField("Operators", KNOWN), colorForField("Operators", KNOWN));
 });
 
-test("every colour returned is a hex triplet", () => {
+test("every colour is a variable the stylesheet sets, with a plain colour behind it", () => {
   for (const field of [...KNOWN, "SomethingNotConfigured"]) {
-    assert.match(colorForField(field, KNOWN), /^#[0-9a-f]{6}$/);
+    assert.match(colorForField(field, KNOWN), /^var\(--atlas-link-\d, #[0-9a-f]{6}\)$/);
   }
 });
 
@@ -25,7 +25,7 @@ test("every field in the vault's actual, small vocabulary gets a distinct colour
 
 test("a field the vault order doesn't know about still gets a colour, just not a guaranteed-unique one", () => {
   const color = colorForField("SomeCustomField", KNOWN);
-  assert.match(color, /^#[0-9a-f]{6}$/);
+  assert.match(color, /^var\(--atlas-link-\d, #[0-9a-f]{6}\)$/);
 });
 
 test("changing the known order can change a field's colour — it is order-indexed, not name-hashed", () => {

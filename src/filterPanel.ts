@@ -5,12 +5,19 @@ import { setIcon } from "obsidian";
 import { categoryColour, categoryIcon } from "./categories";
 import { groupLayers, kindsOn } from "./layers";
 import { glyphFor, pinSvg } from "./pinLayer";
-import { CATEGORY_FIELD, FacetCache, TAG_FIELD, describeSelection } from "./facets";
+import { CATEGORY_FIELD, TAG_FIELD, describeSelection } from "./facets";
 import { isFiltering } from "./filter";
 import { BrewinAtlasSettings } from "./settings";
 import { Facet, FilterState } from "./types";
 
+/** Where the counts come from: every pin, or the map cache's totals. */
+export interface Facets {
+  get(field: string): Facet;
+}
+
 export interface FilterPanelEvents {
+  /** The Filters tab was opened; its values need every pin read. */
+  onFiltersTab: () => void;
   onToggle: (field: string, key: string) => void;
   onClear: () => void;
   onFocusChange: (path: string | null) => void;
@@ -44,7 +51,7 @@ export class FilterPanel {
   private collapsed = new Set<string>();
   private expanded = new Set<string>();
   private search = "";
-  private facets: FacetCache | null = null;
+  private facets: Facets | null = null;
   private state: FilterState | null = null;
   private focusTitle: string | null = null;
 
@@ -54,7 +61,7 @@ export class FilterPanel {
     private events: FilterPanelEvents
   ) {}
 
-  render(facets: FacetCache, state: FilterState, focusTitle: string | null, shown: number): void {
+  render(facets: Facets, state: FilterState, focusTitle: string | null, shown: number): void {
     this.facets = facets;
     this.state = state;
     this.focusTitle = focusTitle;
@@ -101,12 +108,13 @@ export class FilterPanel {
       b.addEventListener("click", () => {
         this.tab = id;
         this.el.scrollTop = 0;
+        if (id === "filters") this.events.onFiltersTab();
         this.again();
       });
     }
   }
 
-  private renderHeader(facets: FacetCache, state: FilterState, shown: number): void {
+  private renderHeader(facets: Facets, state: FilterState, shown: number): void {
     const head = this.el.createDiv({ cls: "brewin-atlas-panel-head" });
     head.createDiv({ cls: "brewin-atlas-panel-title", text: "Map" });
 
@@ -199,7 +207,7 @@ export class FilterPanel {
   }
 
   /** Every kind of pin and route, by family: a switch, the mark it has on the map, and how many there are. */
-  private renderLayers(facets: FacetCache, state: FilterState): void {
+  private renderLayers(facets: Facets, state: FilterState): void {
     const values = facets.get(CATEGORY_FIELD).values;
     const kinds = values.map((v) => ({ id: v.key, label: v.label, count: v.count }));
     const on = kindsOn(state, kinds.map((k) => k.id), this.settings.startEmpty);
@@ -272,7 +280,7 @@ export class FilterPanel {
     box.addEventListener("change", () => change(box.checked));
     mark(row.createSpan());
     row.createSpan({ cls: "brewin-atlas-row-label", text });
-    row.createSpan({ cls: "brewin-atlas-row-count", text: count.toLocaleString("en-GB") });
+    row.createSpan({ cls: "brewin-atlas-row-count", text: count ? count.toLocaleString("en-GB") : "" });
     return row;
   }
 

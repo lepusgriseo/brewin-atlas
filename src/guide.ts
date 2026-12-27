@@ -23,7 +23,7 @@ interface GuideStep {
 }
 
 const STEPS: GuideStep[] = [
-  { icon: "home", name: "Home", asks: "Where do I start?", text: "Search every place, company, article and topic at once, or go to a map you saved.", go: "Search", act: (a) => a.onSearch() },
+  { icon: "home", name: "Home", asks: "Where do I start?", text: "Ask what you would like to know, and see every note, company, place and event close to it. Or go to a map you saved.", go: "Search", act: (a) => a.onSearch() },
   { icon: "map", name: "Map", asks: "Where is it?", text: "Your notes with coordinates, as pins. Layers picks what is drawn; Filters narrows it by country, owner and so on.", go: "Open the map", act: (a) => a.onMap() },
   { icon: "git-fork", name: "Relations", asks: "What is it tied to?", text: "One note in the middle and everything linked to it around it, grouped by how. Tap a note to move there.", go: "Open relations", act: (a) => a.onRelations() },
   { icon: "network", name: "Connections", asks: "How do these two meet?", text: "A side pane about the note in front: what is close to it, the route from it to another, and links worth adding.", go: "Open connections", act: (a) => a.onConnections() },

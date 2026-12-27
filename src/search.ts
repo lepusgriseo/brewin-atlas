@@ -130,6 +130,17 @@ export class FindIndex {
     return score;
   }
 
+  /** The items `fit` scores highest on their name or an alias, best first; ones scored 0 are left out. */
+  fitting(fit: (name: string) => number): { item: FindItem; score: number }[] {
+    const out: { item: FindItem; score: number }[] = [];
+    this.items.forEach((item, i) => {
+      let score = fit(this.names[i]);
+      for (const alias of item.aliases ?? []) score = Math.max(score, fit(fold(alias)) - 0.5);
+      if (score > 0) out.push({ item, score });
+    });
+    return out.sort((a, b) => b.score - a.score);
+  }
+
   /** The matches for what was typed, all kinds or one. */
   search(query: string, scope: FindKind | null = null, perKind = 6): FindResult {
     const counts: Record<FindKind, number> = { place: 0, company: 0, article: 0, topic: 0 };

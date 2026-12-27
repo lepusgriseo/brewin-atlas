@@ -168,8 +168,20 @@ export const DEFAULT_CATEGORIES: CategoryRule[] = [
   { id: "powercablepoint", label: "Power cable point", colour: "--brewin-atlas-cat-powercablepoint", icon: "plug-zap", tags: ["PowerCablePoint"], folders: ["Power Cable Point"] },
   // Shipping chokepoints: the straits and canals world trade squeezes through (IMF PortWatch's 28). Sea green,
   // hue 188°, ΔE 12.7 light / 9.3 dark; the ship's wheel carries identity.
+  // Railway stations, halts and tram stops (UK first), kept as data pins: the national network, metros, trams and
+  // heritage lines (`RailStation/National`, `/Metro`, `/LightRail`, `/Tram`, `/Heritage`, `/Disused`). Their `Railways:`
+  // field lights the lines through them. Green, hue 140°, ΔE 10.0 light / 11.1 dark from every other colour; the train carries identity.
+  { id: "railstation", label: "Railway station", colour: "--brewin-atlas-cat-railstation", icon: "train-front", tags: ["RailStation"], folders: ["Railway Station"] },
   { id: "chokepoint", label: "Shipping chokepoint", colour: "--brewin-atlas-cat-chokepoint", icon: "ship-wheel", tags: ["Chokepoint"], folders: ["Chokepoint"] },
+  // Large and medium airports (`Airport/Large`, `/Medium`), from OurAirports, kept as data pins.
+  { id: "airport", label: "Airport", colour: "--brewin-atlas-cat-airport", icon: "plane", tags: ["Airport"], folders: ["Airport"] },
   { id: "network", label: "Network industry", colour: "--brewin-atlas-cat-network", icon: "router", tags: ["NetworkIndustry"], folders: ["Network Industry"] },
+  // UK mobile masts: Ofcom's 2012 Sitefinder register merged with the live Wireless Telegraphy Register's microwave
+  // links, one pin per site (`MobileMast/Macro`, `/SmallCell`, `/Emergency` for Airwave, `/Rail` for GSM-R). Some
+  // 48,000 pins, more than any other kind in Britain, so they get a family switch of their own to hide them.
+  // Cornflower, hue 280°, ΔE 10.1 light / 10.3 dark from every other colour (the palette's worst pairs are ~9–10);
+  // the radio tower carries identity.
+  { id: "mobilemast", label: "Mobile mast", colour: "--brewin-atlas-cat-mobilemast", icon: "radio-tower", tags: ["MobileMast"], folders: ["Mobile Mast"] },
   { id: "country", label: "Country", colour: "--text-muted", icon: "flag", tags: ["Countries"], folders: [] },
   { id: "shop", label: "Shop", colour: "--brewin-atlas-cat-shop", icon: "shopping-bag", tags: ["Shop"], folders: ["Shops"] },
   // Everything loose at the atlas root is somewhere the user personally goes — homes, hotels,

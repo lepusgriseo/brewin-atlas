@@ -2,14 +2,14 @@
 // Obsidian's own graph view lets you colour nodes by a query. No Obsidian imports.
 
 const PALETTE = [
-  "#e06666", // red
-  "#f6b26b", // orange
-  "#ffd966", // yellow
-  "#93c47d", // green
-  "#76a5af", // teal
-  "#6fa8dc", // blue
-  "#8e7cc3", // purple
-  "#c27ba0", // pink
+  "var(--atlas-link-0, #e06666)", // red
+  "var(--atlas-link-1, #f6b26b)", // orange
+  "var(--atlas-link-2, #ffd966)", // yellow
+  "var(--atlas-link-3, #93c47d)", // green
+  "var(--atlas-link-4, #76a5af)", // teal
+  "var(--atlas-link-5, #6fa8dc)", // blue
+  "var(--atlas-link-6, #8e7cc3)", // purple
+  "var(--atlas-link-7, #c27ba0)", // pink
 ];
 
 /**

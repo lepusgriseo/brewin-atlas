@@ -1,5 +1,6 @@
 import { App, TFile, getAllTags, parseFrontMatterAliases } from "obsidian";
 import { inExcludedFolder } from "./graph";
+import { bodyOf } from "../dataPins";
 import { ConnectionsSettings } from "./settings";
 import { TfIdfIndex } from "./tfidf";
 import { MentionIndex, Mention } from "./titleMentions";
@@ -62,13 +63,15 @@ export class TextStore {
   private async indexFile(file: TFile): Promise<void> {
     const cache = this.app.metadataCache.getFileCache(file);
     const body = await this.app.vault.cachedRead(file);
+    // A dated event is all properties: its summary is its text.
+    const summary: unknown = cache?.frontmatter?.summary;
     const terms = noteTerms(
       {
         title: file.basename,
         aliases: cache ? parseFrontMatterAliases(cache.frontmatter) ?? [] : [],
         headings: (cache?.headings ?? []).map((h) => h.heading),
         tags: cache ? (getAllTags(cache) ?? []).map((t) => t.replace(/^#/, "")) : [],
-        body,
+        body: typeof summary === "string" ? `${bodyOf(body)}\n${summary}` : body,
       },
       { minTokenLength: this.settings.minTokenLength }
     );

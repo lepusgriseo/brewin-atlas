@@ -12,6 +12,15 @@ const GONE = /refus|withdr[ae]wn|abandon|expir|decommission|dismantl|retired|clo
 /** Not built yet — anywhere from an idea to the cranes being on site. */
 const PLANNED = /plan|propos|consent|permit|approv|awaiting|submitted|application|announced|construction|pre-?construction|development|appeal/i;
 
+/** Words for something that was there and has stopped, as against one that never happened or is only paused. */
+const CLOSED = /retired|closed|decommission|dismantl|demolish|disused|shut ?down/i;
+
+/** True when a status says it closed and no property says when. */
+export function closedUnknown(fm: Record<string, unknown>, endFields: string[] = ["Closed", "Decommissioned", "Retired", "Demolished"]): boolean {
+  const status = fm.Status ?? fm.status;
+  return typeof status === "string" && CLOSED.test(status) && endFields.every((f) => !(fm[f] ?? fm[f.toLowerCase()]));
+}
+
 export function pinState(status: unknown): PinState {
   const s = typeof status === "string" ? status : "";
   if (!s.trim()) return "built";
@@ -19,6 +28,18 @@ export function pinState(status: unknown): PinState {
   if (/operat|in service|active|commission/i.test(s)) return "built";
   if (PLANNED.test(s)) return "planned";
   return "built";
+}
+
+/**
+ * What a note's status says outright, for counting. A pin with a status nobody can read is drawn as standing, but a
+ * figure must not claim it: "Unknown", "Discovered" and "Listed in 2012; not confirmed since" are none of the three.
+ */
+export function recordedState(status: unknown): PinState | "unknown" {
+  const s = typeof status === "string" ? status : "";
+  if (!s.trim() || /unknown|not confirmed|unconfirmed/i.test(s)) return "unknown";
+  if (GONE.test(s) || /\binactive\b/i.test(s)) return "gone";
+  if (/operat|in service|\bactive\b|commission|in use|\bopen\b|working|running|completed/i.test(s)) return "built";
+  return PLANNED.test(s) ? "planned" : "unknown";
 }
 
 /**
@@ -38,8 +59,18 @@ export const CARD_FIELDS: { key: string; label: string; suffix?: string; year?: 
   { key: "Tankers a year", label: "Tankers a year" },
   { key: "Oil million bpd", label: "Oil", suffix: " million barrels a day" },
   { key: "Turbines", label: "Turbines" },
+  // A mobile mast's height, and how sure the map is that it is still there (2012 register, live link licences, or both).
+  { key: "Antenna height", label: "Antenna height", suffix: " m" },
+  { key: "Evidence", label: "Evidence" },
+  // A station's kind and network, and its three-letter code where it has one.
+  { key: "Network", label: "Network" },
+  { key: "CRS", label: "Code" },
   { key: "Opened", label: "Opened", year: true },
   { key: "Closed", label: "Closed", year: true },
+  // Proof that it existed by then, where nothing says when it began.
+  { key: "Known by", label: "There by", year: true },
+  // A year worked out from something linked to the place, not recorded for it.
+  { key: "Date from", label: "Year from" },
   // A gas or oil power station's fuel: gas, oil, or both.
   { key: "Fuel", label: "Fuel" },
   // A mine's or terminal's tonnage, a field's reserves, a methane plume's rate and date.
@@ -67,5 +98,6 @@ export function cardDetails(fm: Record<string, unknown> | undefined): [string, s
     const text = typeof v === "number" && !f.year ? NUMBER.format(v) : String(v);
     out.push([f.label, text + (f.suffix ?? "")]);
   }
+  if (closedUnknown(fm)) out.push(["Closed", "year unknown"]);
   return out;
 }

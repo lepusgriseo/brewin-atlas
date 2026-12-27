@@ -13,6 +13,10 @@ const BASE = {
   maxArticles: 10,
   outputDir: "/vault/07_Feed",
   extraArgs: [] as string[],
+  preset: "",
+  feeds: [] as { name: string; url: string }[],
+  terms: [] as string[],
+  within: [] as string[],
 };
 
 test("the command line carries the range, output and cap", () => {
@@ -54,4 +58,23 @@ test("extra arguments are appended after the topics", () => {
   const args = buildArgs("x.py", { ...BASE, extraArgs: ["--verbose", "--dry-run"] });
   assert.deepEqual(args.slice(-2), ["--verbose", "--dry-run"]);
   assert.ok(args.indexOf("--verbose") > args.indexOf("--topics"));
+});
+
+test("a preset's feeds and words are each their own argument", () => {
+  const args = buildArgs("x.py", {
+    ...BASE,
+    preset: "Economics + China",
+    feeds: [{ name: "-odd name", url: "https://a.example/rss" }],
+    terms: ["interest rate", "--force"],
+    within: ["China"],
+  });
+  assert.ok(args.includes("--preset=Economics + China"));
+  assert.ok(args.includes("--feed=-odd name|https://a.example/rss"));
+  assert.deepEqual(args.slice(args.indexOf("--terms"), args.indexOf("--terms") + 2), ["--terms", "interest rate"]);
+  assert.deepEqual(args.slice(args.indexOf("--also")), ["--also", "China"]);
+  assert.ok(!args.includes("--force"));
+});
+
+test("without a preset no preset flags are sent", () => {
+  assert.ok(!buildArgs("x.py", BASE).some((a) => /^--(preset|feed|terms|also)/.test(a)));
 });

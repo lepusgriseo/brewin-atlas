@@ -12,9 +12,24 @@ import { feature } from "topojson-client";
 import type { GeometryCollection, Topology } from "topojson-specification";
 import worldTopology from "world-atlas/countries-50m.json";
 
+import { unwrap } from "./equalEarth";
+
+/** The shapes with no streak across the map where Russia, Fiji and Antarctica cross the date line. */
+function seamless(shapes: GeoJSON.FeatureCollection): GeoJSON.FeatureCollection {
+  const fix = (g: GeoJSON.Geometry): GeoJSON.Geometry => {
+    if (g.type !== "Polygon" && g.type !== "MultiPolygon") return g;
+    const polygons = g.type === "Polygon" ? [g.coordinates] : g.coordinates;
+    return {
+      type: "MultiPolygon",
+      coordinates: polygons.flatMap(([outer, ...holes]) => unwrap(outer).map((ring, i) => (i === 0 ? [ring, ...holes] : [ring]))),
+    };
+  };
+  return { ...shapes, features: shapes.features.map((f) => ({ ...f, geometry: f.geometry ? fix(f.geometry) : f.geometry })) };
+}
+
 /** Resolve a theme variable to the literal colour a canvas needs. */
-function themeColour(name: string, fallback: string): string {
-  const value = getComputedStyle(activeDocument.body).getPropertyValue(name).trim();
+function themeColour(from: Element, name: string, fallback: string): string {
+  const value = getComputedStyle(from).getPropertyValue(name).trim();
   return value || fallback;
 }
 
@@ -35,9 +50,12 @@ export class SkeletonLayer {
   // One shared canvas: 241 country outlines as individual SVG paths would be 241 DOM nodes
   // repositioned on every pan. Created in addTo, once the pane it belongs to exists.
   private renderer: L.Canvas | null = null;
+  /** Where the colours are read: the map's own element, which may fix its own light or dark look. */
+  private from: Element = activeDocument.body;
 
   /** Attach the world. Async so callers can await it as before; the data is already in the bundle. */
   async addTo(map: L.Map): Promise<void> {
+    this.from = map.getContainer();
     const topology = worldTopology as Topology<{ land: GeometryCollection; countries: GeometryCollection }>;
 
     if (!map.getPane(SKELETON_PANE)) {
@@ -52,14 +70,14 @@ export class SkeletonLayer {
     // The renderer travels in the per-feature style rather than the layer options: Leaflet
     // accepts it either way, but only `PathOptions` declares it, and the typed route is the one
     // that keeps compiling. The *pane* has to be set on the layer as well as the renderer.
-    this.land = L.geoJSON(feature(topology, topology.objects.land), {
+    this.land = L.geoJSON(seamless(feature(topology, topology.objects.land)), {
       interactive: false,
       pane: SKELETON_PANE,
       style: () => this.landStyle(),
     }).addTo(map);
 
     this.borders = L.geoJSON(
-      feature(topology, topology.objects.countries),
+      seamless(feature(topology, topology.objects.countries)),
       {
         interactive: false,
         pane: SKELETON_PANE,
@@ -71,9 +89,9 @@ export class SkeletonLayer {
   private landStyle(): L.PathOptions {
     return {
       renderer: this.renderer ?? undefined,
-      fillColor: themeColour("--background-modifier-border", "#4a4a4a"),
+      fillColor: themeColour(this.from, "--background-modifier-border", "#4a4a4a"),
       fillOpacity: 1,
-      color: themeColour("--background-modifier-border-hover", "#5a5a5a"),
+      color: themeColour(this.from, "--background-modifier-border-hover", "#5a5a5a"),
       weight: 0.5,
     };
   }
@@ -82,7 +100,7 @@ export class SkeletonLayer {
     return {
       renderer: this.renderer ?? undefined,
       fill: false,
-      color: themeColour("--background-modifier-border-hover", "#5a5a5a"),
+      color: themeColour(this.from, "--background-modifier-border-hover", "#5a5a5a"),
       weight: 0.5,
       opacity: 0.9,
     };

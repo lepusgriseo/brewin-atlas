@@ -48,7 +48,7 @@ export interface AnalyticsOptions {
   lastTab: AnalyticsTab;
 }
 
-export type AnalyticsTab = "structure" | "coverage" | "links" | "news";
+export type AnalyticsTab = "structure" | "coverage" | "trust" | "chokepoints" | "links" | "predictions" | "updates" | "news";
 
 /** Folded in from Brewin Intel: the article-fetch subprocess. */
 export interface ScriptConfig {
@@ -147,6 +147,8 @@ export interface BrewinAtlasSettings {
   // ── Map ────────────────────────────────────────────────────────────────────
   tilesEnabled: boolean;
   tileUrl: string;
+  /** On a dark map, darken the street tiles to match. Off for a tile server whose tiles are already dark. */
+  darkenTiles: boolean;
   tileAttribution: string;
   /**
    * Sent with every tile request. The OSM tile policy requires "a clear, unique User-Agent
@@ -166,6 +168,8 @@ export interface BrewinAtlasSettings {
    * the plugin. Switched from the filter panel too.
    */
   routeLayers: Record<string, RouteLayerSetting>;
+  /** Draw every airline route, not only the tapped airport's. */
+  allAirRoutes: boolean;
   clusterEnabled: boolean;
   /** Pixel radius within which pins merge into a count badge. */
   clusterRadius: number;
@@ -252,6 +256,36 @@ export interface BrewinAtlasSettings {
    * read. Every link out of them to a note elsewhere becomes a bridge rather than a node.
    */
   worldFolders: string[];
+  /** The note whose yaml blocks list the relation types, by name. */
+  relationsNote: string;
+  /** The note whose yaml blocks give the half-lives, by name. */
+  trustNote: string;
+  /** The note whose yaml block lists every source, by name. */
+  sourcesNote: string;
+  /** Where approved events are written; empty for an Events folder inside the feed folder. */
+  eventsFolder: string;
+  /** The folder of playbook notes, which say what tends to follow an event. Empty: none are used. */
+  playbooksFolder: string;
+  /** Where "Save as note" writes a scenario. Empty: saving is off. */
+  scenariosFolder: string;
+  /** The folder of feed preset notes: what to fetch for a topic or a country. Empty: none are offered. */
+  presetsFolder: string;
+  /** The end date of each feed preset's last good run, by preset title. */
+  presetRuns: Record<string, string>;
+  /** The Ollama model "Ask Atlas" uses, such as qwen3.5:9b. Empty: asking is off. */
+  ollamaModel: string;
+  /** Also have the Ollama model read articles for changes the rules miss. */
+  feedUseModel: boolean;
+  /** Where Ollama listens. Only this computer is accepted. */
+  ollamaUrl: string;
+  /** Where "Ask Atlas" saves an answer. Empty: saving is off. */
+  questionsFolder: string;
+  /** Proposals already approved or rejected, so they are not offered again. */
+  proposalDecisions: Record<string, "approved" | "rejected">;
+  /** Claims applied or rejected: claim key → the newest report's date then. */
+  claimDecisions: Record<string, string>;
+  /** The note whose yaml lists each lifecycle state's spellings, by name. */
+  lifecycleNote: string;
   /** A bridge (missing or out-of-scope note) cited by more world notes than this joins nothing. */
   worldDanglingHubThreshold: number;
   /**
@@ -267,7 +301,7 @@ export interface BrewinAtlasSettings {
   settingsVersion: number;
 }
 
-export const SETTINGS_VERSION = 3;
+export const SETTINGS_VERSION = 6;
 
 /**
  * Compare's defaults, tuned on the real world graph (1,991 notes, 2026-09-21).
@@ -325,6 +359,9 @@ const ROUTES = "Atlas/Routes";
  */
 export const ROUTE_LAYERS: { id: string; label: string; path: string }[] = [
   { id: "sealanes", label: "Shipping lanes", path: `${ROUTES}/Shipping lanes.geojson` },
+  { id: "shipping", label: "Shipping routes", path: `${ROUTES}/Trade routes.geojson` },
+  { id: "flights", label: "Airline routes", path: `${ROUTES}/Airline routes` },
+  { id: "railnet", label: "Railways", path: `${ROUTES}/Railways` },
   { id: "rail", label: "Resource railways", path: `${ROUTES}/Railway routes.geojson` },
   { id: "power", label: "Subsea power cables", path: `${ROUTES}/Power cable routes.geojson` },
   { id: "oil", label: "Oil pipelines", path: `${ROUTES}/Oil pipeline routes.geojson` },
@@ -346,7 +383,7 @@ export const DEFAULT_SETTINGS: BrewinAtlasSettings = {
 
   // `Products` is what a place yields — copper, cobalt, coking coal. It belongs near the front:
   // for half the atlas it is the most interesting thing about the note.
-  facetFields: ["Country", "Products", "Operators", "Partners", "Owner", "Currency"],
+  facetFields: ["Country", "Products", "Operators", "Partners", "Owner", "Currency", "Networks now", "Networks 2012", "Served by"],
 
   defaultHops: 2,
   hubCutoff: 60,
@@ -360,6 +397,7 @@ export const DEFAULT_SETTINGS: BrewinAtlasSettings = {
 
   tilesEnabled: true,
   tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+  darkenTiles: true,
   tileAttribution: "© OpenStreetMap contributors",
   tileUserAgent: "BrewinAtlas (Obsidian plugin; +https://github.com/lepusgriseo/brewin-atlas)",
   tileCache: true,
@@ -367,6 +405,7 @@ export const DEFAULT_SETTINGS: BrewinAtlasSettings = {
   tileSaving: false,
   skeletonEnabled: true,
   routeLayers: routeLayerDefaults(),
+  allAirRoutes: false,
   clusterEnabled: true,
   clusterRadius: 44,
 
@@ -435,6 +474,21 @@ export const DEFAULT_SETTINGS: BrewinAtlasSettings = {
   },
 
   worldFolders: ["Atlas", "Feed"],
+  relationsNote: "Schema Relations",
+  trustNote: "Schema Trust",
+  sourcesNote: "Sources",
+  eventsFolder: "",
+  playbooksFolder: "",
+  scenariosFolder: "",
+  presetsFolder: "00_Systems/Feed Presets",
+  presetRuns: {},
+  ollamaModel: "",
+  feedUseModel: false,
+  ollamaUrl: "http://localhost:11434",
+  questionsFolder: "",
+  proposalDecisions: {},
+  claimDecisions: {},
+  lifecycleNote: "Schema Lifecycle",
   worldDanglingHubThreshold: 60,
   worldPath: { ...WORLD_PATH_DEFAULTS, excludedHubNotes: [...WORLD_PATH_DEFAULTS.excludedHubNotes] },
   analytics: { ...ANALYTICS_DEFAULTS, isolationIgnoreFolders: [...ANALYTICS_DEFAULTS.isolationIgnoreFolders] },
@@ -461,6 +515,9 @@ export function migrateSettings(
   if (fromVersion < 2 && merged.hubCutoff === 30) merged.hubCutoff = 60;
   const connections = loaded?.connections ?? legacyConnections ?? {};
   merged.connections = { ...CONNECTIONS_DEFAULTS, ...connections };
+  merged.presetRuns = { ...(loaded?.presetRuns ?? {}) };
+  // Version 6 searches inside notes: forty words was enough to compare two notes, and too few to find one by.
+  if (fromVersion < 6 && merged.connections.maxTermsPerNote === 40) merged.connections.maxTermsPerNote = CONNECTIONS_DEFAULTS.maxTermsPerNote;
   // "AI Prompts" moved into 00_Systems in the 2026-09 vault restructure.
   merged.connections.excludedFolders = merged.connections.excludedFolders.map((f) =>
     f === "AI Prompts" ? "00_Systems/AI Prompts" : f
@@ -509,6 +566,19 @@ export function migrateSettings(
   // connections and keeps the rest clean, so a switch left on under the old meaning would bring
   // back the cobweb the change exists to remove.
   if (fromVersion < 3) merged.edgesEnabled = false;
+  // Version 4: mobile masts filter by network. The facet list is saved whole, so a file from before them would never
+  // offer the two fields; add them once, at the end, and leave the rest of the user's list as it was.
+  const savedFacets = loaded?.facetFields;
+  if (fromVersion < 4 && Array.isArray(savedFacets)) {
+    merged.facetFields = [...savedFacets];
+    for (const f of ["Networks now", "Networks 2012"]) if (!merged.facetFields.includes(f)) merged.facetFields.push(f);
+  }
+  // Version 5: stations filter by the operators whose trains call there.
+  if (fromVersion < 5 && fromVersion >= 1) {
+    const facets = Array.isArray(merged.facetFields) ? [...merged.facetFields] : [];
+    if (!facets.includes("Served by")) facets.push("Served by");
+    merged.facetFields = facets;
+  }
   // The viewport moved to per-device local storage (main.ts copies it across before this runs).
   const legacy = merged as Partial<Record<"lastCentre" | "lastZoom" | "dragToMove", unknown>>;
   delete legacy.lastCentre;

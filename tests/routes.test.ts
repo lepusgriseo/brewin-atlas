@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { DEFAULT_ROUTE_COLOUR, isGoneRoute, isPlannedRoute, parseRoutes, routesNamedBy, Route } from "../src/routes";
+import { routesEndingAt } from "../src/routes";
 import { Pin } from "../src/types";
 
 const feature = (props: Record<string, unknown>, coordinates: unknown, type = "MultiLineString") => ({
@@ -124,4 +125,10 @@ test("a place lights routes named in any route field, so one field can serve gas
     ]),
   };
   assert.deepEqual([...(routesNamedBy(pin, routes) ?? [])].sort(), ["oil", "rail"]);
+});
+
+test("routes that join two places are found from either end", () => {
+  const [r] = parseRoutes(JSON.stringify({ features: [{ properties: { id: "a-b", ends: ["A.md", "B.md"] }, geometry: { type: "LineString", coordinates: [[0, 0], [1, 1]] } }] }));
+  assert.deepEqual([...routesEndingAt("B.md", [r])], ["a-b"]);
+  assert.equal(routesEndingAt(null, [r]).size, 0);
 });

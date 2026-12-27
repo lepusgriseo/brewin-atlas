@@ -18,6 +18,7 @@ export class HubLayer {
   // Spokes go on a canvas: a fully drawn atlas is several hundred lines, and that many SVG
   // paths repositioned on every pan is the difference between smooth and not.
   private renderer: L.Canvas;
+  private from: Element;
 
   constructor(
     map: L.Map,
@@ -31,6 +32,7 @@ export class HubLayer {
       pane.style.zIndex = String(SPOKE_Z);
       pane.addClass("brewin-atlas-passthrough");
     }
+    this.from = map.getContainer();
     this.renderer = L.canvas({ padding: 0.3, pane: SPOKE_PANE });
     this.group = L.layerGroup().addTo(map);
   }
@@ -40,7 +42,7 @@ export class HubLayer {
     this.group.clearLayers();
     if (hubs.length === 0) return;
 
-    const colour = getComputedStyle(activeDocument.body).getPropertyValue("--text-accent").trim() || "#7c8cf8";
+    const colour = getComputedStyle(this.from).getPropertyValue("--text-accent").trim() || "#7c8cf8";
     const strong = new Set(emphasised);
 
     for (const hub of hubs) {

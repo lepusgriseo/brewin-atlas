@@ -12,6 +12,10 @@ import { clusterBy, coversView, inView, padView, View } from "./cluster";
 import { cardDetails } from "./pinState";
 import { ROUTE_FIELDS } from "./routes";
 import { BrewinAtlasSettings } from "./settings";
+import { SourceRegister } from "./sources";
+import { describe, stateOf, trustOf, TrustRules } from "./trust";
+import { SummaryCluster } from "./mapCache";
+import { isoDate } from "./dates";
 import { Coord, Pin } from "./types";
 
 /**
@@ -63,6 +67,18 @@ export interface PinLayerEvents {
   onDeselect: (path: string) => void;
   /** "Relations" on a pin's card. */
   onRelations: (path: string) => void;
+  /** "What if…" on a card: the answer to what follows if this place were lost or stopped. */
+  onWhatIf: (path: string, e: MouseEvent) => void;
+  /** "Details" on the card of a pin kept as data. */
+  onDetails: (pin: Pin) => void;
+  /** Fill in a card's typed relations, once the saved index has been read. */
+  onTypedRelations: (path: string, el: HTMLElement) => void;
+  /** About when the place's named period began, when the vault says. */
+  periodLine: (pin: Pin) => string | null;
+  trustRules: () => TrustRules;
+  /** "Mark as checked" on a card. */
+  onCheck: (path: string, title: string) => void;
+  sources: () => SourceRegister;
 }
 
 export class PinLayer {
@@ -95,7 +111,8 @@ export class PinLayer {
     return L.divIcon({
       // A planned pin is drawn hollow and a refused or closed one faded, so a map of planning
       // records never reads as a map of things that exist.
-      className: "brewin-atlas-pin" + (dimmed ? " is-dimmed" : "") + (pin.state && pin.state !== "built" ? ` is-${pin.state}` : ""),
+      // Anything not to be relied on is drawn dashed, whatever else it is; checked things get a green edge.
+      className: "brewin-atlas-pin" + (stateOf(pin.frontmatter) === "sourced" ? "" : ` is-${stateOf(pin.frontmatter)}`) + (dimmed ? " is-dimmed" : "") + (pin.state && pin.state !== "built" ? ` is-${pin.state}` : "") + (pin.knownBy ? " is-known-by" : ""),
       html: `<span style="color: var(${colour})">${pinSvg(glyphFor(categoryIcon(pin.category, this.settings.categories)))}</span>`,
       iconSize: [24, 34],
       iconAnchor: [12, 34],
@@ -178,6 +195,30 @@ export class PinLayer {
     return marker;
   }
 
+  /** Counts from the map cache, where there are too many pins to draw one by one. A tap zooms in. */
+  renderSummary(clusters: SummaryCluster[]): void {
+    this.rendering = true;
+    this.group.clearLayers();
+    this.markers.clear();
+    this.drawnKeys.clear();
+    this.last = { pins: [], selected: null };
+    this.drawn = null;
+    for (const c of clusters) {
+      const colour = c.mixed ? "--text-muted" : categoryColour(c.kind, this.settings.categories);
+      const size = c.count > 99 ? 38 : c.count > 9 ? 32 : 26;
+      const icon = L.divIcon({
+        className: "brewin-atlas-cluster" + (c.unverified ? " has-unverified" : ""),
+        html: `<span style="background: var(${colour})">${c.count}</span>`,
+        iconSize: [size, size],
+        iconAnchor: [size / 2, size / 2],
+      });
+      const marker = L.marker([c.coord.lat, c.coord.lon], { icon, keyboard: true, alt: `${c.count} places` });
+      marker.on("click", () => this.map.setView([c.coord.lat, c.coord.lon], this.map.getZoom() + 2));
+      marker.addTo(this.group);
+    }
+    this.rendering = false;
+  }
+
   /** After a pan: redraw only once the view has left the area last drawn. */
   followView(): void {
     if (!this.drawn) return;
@@ -246,7 +287,8 @@ export class PinLayer {
 
     const size = members.length > 99 ? 38 : members.length > 9 ? 32 : 26;
     const icon = L.divIcon({
-      className: "brewin-atlas-cluster",
+      // A count that includes something unverified is not shown as solid.
+      className: "brewin-atlas-cluster" + (members.some((m) => stateOf(m.frontmatter) === "unverified") ? " has-unverified" : ""),
       html: `<span style="background: var(${colour})">${members.length}</span>`,
       iconSize: [size, size],
       iconAnchor: [size / 2, size / 2],
@@ -307,12 +349,21 @@ export class PinLayer {
     const title = el.createEl("a", { cls: "brewin-atlas-popup-title", text: pin.title });
     title.addEventListener("click", (e) => {
       e.preventDefault();
-      this.events.onOpen(pin.path, e.ctrlKey || e.metaKey);
+      // A data pin's title shows its details: tapping a name should not quietly make a note.
+      if (pin.data) this.events.onDetails(pin);
+      else this.events.onOpen(pin.path, e.ctrlKey || e.metaKey);
     });
 
     el.createDiv({
       cls: "brewin-atlas-popup-category",
       text: categoryLabel(pin.category, this.settings.categories),
+    });
+
+    const trust = trustOf(pin.frontmatter, this.events.trustRules(), isoDate(new Date()) ?? "1970-01-01", this.events.sources());
+    el.createDiv({
+      cls: `brewin-atlas-popup-trust is-${trust.state}${trust.stale.length ? " is-stale" : ""}`,
+      text: describe(trust),
+      attr: { title: trust.source },
     });
 
     // Only the configured facet fields, in configured order — a note may carry a dozen keys and
@@ -353,6 +404,11 @@ export class PinLayer {
       }
     }
 
+    const period = this.events.periodLine(pin);
+    if (period) el.createDiv({ cls: "brewin-atlas-popup-row", text: period });
+
+    this.events.onTypedRelations(pin.path, el.createDiv());
+
     if (pin.tags.length) {
       el.createDiv({ cls: "brewin-atlas-popup-tags", text: pin.tags.map((t) => "#" + t).join(" ") });
     }
@@ -364,10 +420,26 @@ export class PinLayer {
 
     // The two things worth doing next, as buttons rather than a long-press nobody discovers.
     const actions = el.createDiv({ cls: "brewin-atlas-popup-actions" });
+    if (pin.data) {
+      // No note yet, so no relations: the details, and the way to make the note.
+      const details = actions.createEl("button", { cls: "mod-cta", text: "Details" });
+      details.addEventListener("click", () => this.events.onDetails(pin));
+      const make = actions.createEl("button", { text: "Make a note" });
+      make.addEventListener("click", (e) => this.events.onOpen(pin.path, e.ctrlKey || e.metaKey));
+      const what = actions.createEl("button", { text: "What if…" });
+      what.addEventListener("click", (e) => this.events.onWhatIf(pin.path, e));
+      const check = actions.createEl("button", { text: "Mark as checked" });
+      check.addEventListener("click", () => this.events.onCheck(pin.path, pin.title));
+      return el;
+    }
     const open = actions.createEl("button", { cls: "mod-cta", text: "Open note" });
     open.addEventListener("click", (e) => this.events.onOpen(pin.path, e.ctrlKey || e.metaKey));
     const rel = actions.createEl("button", { text: "Relations" });
     rel.addEventListener("click", () => this.events.onRelations(pin.path));
+    const what = actions.createEl("button", { text: "What if…" });
+    what.addEventListener("click", (e) => this.events.onWhatIf(pin.path, e));
+    const check = actions.createEl("button", { text: "Mark as checked" });
+    check.addEventListener("click", () => this.events.onCheck(pin.path, pin.title));
 
     return el;
   }

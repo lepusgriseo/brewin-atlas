@@ -1,0 +1,1211 @@
+/* The look: a printed atlas's saturated thematic colours on deep sea (dark) or pale sea (light).
+   Six families, six colours, the same on every screen. The sets were searched for the widest gap between any two
+   under normal, deutan and protan vision (closest pair 7.5), so an icon or a name always goes with the colour.
+   Setting Obsidian's own variables here is what carries the look into every part that already reads them. */
+@v {
+  --atlas-f0: #df9c00;
+  --atlas-f1: #0fa6d0;
+  --atlas-f2: #2b50ea;
+  --atlas-f3: #06702a;
+  --atlas-f4: #8516b8;
+  --atlas-f5: #e0406e;
+  --atlas-on0: #1c1300;
+  --atlas-on1: #00161d;
+  --atlas-on2: #ffffff;
+  --atlas-on3: #ffffff;
+  --atlas-on4: #ffffff;
+  --atlas-on5: #ffffff;
+  --atlas-orange: #c45500;
+  --atlas-pink: #b0186c;
+  --atlas-sea: #c4e0f0;
+  --atlas-land: #f7fbfd;
+  --atlas-coast: #8db9d2;
+  --atlas-line: #c9dbe7;
+  --atlas-shade: #dce9f2;
+  --atlas-lift: 0 1px 2px rgb(16 56 84 / 14%), 0 6px 18px rgb(16 56 84 / 9%);
+  --background-primary: #e8f2f8;
+  --background-primary-alt: #ffffff;
+  --background-secondary: #ffffff;
+  --background-secondary-alt: #f1f7fb;
+  --background-modifier-border: #c9dbe7;
+  --background-modifier-border-hover: #94b4c9;
+  --background-modifier-hover: rgb(31 97 140 / 10%);
+  --background-modifier-form-field: #ffffff;
+  --text-normal: #0b2233;
+  --text-muted: #40596b;
+  --text-faint: #5b7588;
+  --text-accent: #2347d6;
+  --text-accent-hover: #17309b;
+  --link-color: #2347d6;
+  --interactive-normal: #ffffff;
+  --interactive-hover: #f1f7fb;
+  --interactive-accent: #2f57f0;
+  --interactive-accent-hover: #2347d6;
+  --text-on-accent: #ffffff;
+  color: var(--text-normal);
+}
+.theme-dark .brewin-atlas-vivid:not(.theme-light):is(*, #brewin-never),
+.brewin-atlas-vivid.theme-dark:is(*, #brewin-never) {
+  --atlas-f0: #f5ad1b;
+  --atlas-f1: #85f1fb;
+  --atlas-f2: #2e86ff;
+  --atlas-f3: #73fc45;
+  --atlas-f4: #d399f6;
+  --atlas-f5: #e8447a;
+  --atlas-on0: #1c1300;
+  --atlas-on1: #00161d;
+  --atlas-on2: #020d1c;
+  --atlas-on3: #041a00;
+  --atlas-on4: #1c0530;
+  --atlas-on5: #20030d;
+  --atlas-orange: #ff8f45;
+  --atlas-pink: #ff9ad0;
+  --atlas-sea: #05182a;
+  --atlas-land: #17405f;
+  --atlas-coast: #2f6a94;
+  --atlas-line: #23496a;
+  --atlas-shade: #1b4263;
+  --atlas-lift: none;
+  --background-primary: #0a2036;
+  --background-primary-alt: #10304d;
+  --background-secondary: #10304d;
+  --background-secondary-alt: #0d2842;
+  --background-modifier-border: #23496a;
+  --background-modifier-border-hover: #4b7ba2;
+  --background-modifier-hover: rgb(133 200 251 / 13%);
+  --background-modifier-form-field: #0d2842;
+  --text-normal: #eff7fd;
+  --text-muted: #b0cade;
+  --text-faint: #8badc7;
+  --text-accent: #8fdcff;
+  --text-accent-hover: #c5eeff;
+  --link-color: #8fdcff;
+  --interactive-normal: #173d60;
+  --interactive-hover: #1f4d77;
+  --interactive-accent: #2e86ff;
+  --interactive-accent-hover: #5ba0ff;
+  --text-on-accent: #020d1c;
+}
+@v {
+  --font-interface: "Inter", var(--font-interface-theme, system-ui), sans-serif;
+  --font-text: var(--font-interface);
+  --radius-s: 6px;
+  --radius-m: 9px;
+  --radius-l: 14px;
+  background: var(--background-primary);
+  font-family: "Inter", system-ui, sans-serif;
+  /* What the lines between notes are coloured by, field by field. */
+  --atlas-link-0: var(--atlas-f5);
+  --atlas-link-1: var(--atlas-orange);
+  --atlas-link-2: var(--atlas-f0);
+  --atlas-link-3: var(--atlas-f3);
+  --atlas-link-4: var(--atlas-f1);
+  --atlas-link-5: var(--atlas-f2);
+  --atlas-link-6: var(--atlas-f4);
+  --atlas-link-7: var(--atlas-pink);
+  --color-red: var(--atlas-f5);
+  --color-orange: var(--atlas-orange);
+  --color-yellow: var(--atlas-f0);
+  --color-green: var(--atlas-f3);
+  --color-cyan: var(--atlas-f1);
+  --color-blue: var(--atlas-f2);
+  --color-purple: var(--atlas-f4);
+  --color-pink: var(--atlas-pink);
+  container-type: inline-size;
+  container-name: atlas;
+}
+@v :is(button, input, select, h1, h2) {
+  font-family: inherit;
+}
+@v :is(button, a, [tabindex]):focus-visible {
+  outline: 2px solid var(--text-accent);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+@v .brewin-atlas-fam-0, .brewin-atlas-fam-0 { --fam: var(--atlas-f0); --on-fam: var(--atlas-on0); }
+@v .brewin-atlas-fam-1, .brewin-atlas-fam-1 { --fam: var(--atlas-f1); --on-fam: var(--atlas-on1); }
+@v .brewin-atlas-fam-2, .brewin-atlas-fam-2 { --fam: var(--atlas-f2); --on-fam: var(--atlas-on2); }
+@v .brewin-atlas-fam-3, .brewin-atlas-fam-3 { --fam: var(--atlas-f3); --on-fam: var(--atlas-on3); }
+@v .brewin-atlas-fam-4, .brewin-atlas-fam-4 { --fam: var(--atlas-f4); --on-fam: var(--atlas-on4); }
+@v .brewin-atlas-fam-5, .brewin-atlas-fam-5 { --fam: var(--atlas-f5); --on-fam: var(--atlas-on5); }
+
+/* ── The bar along the top ──────────────────────────────────────────────────── */
+@v .brewin-atlas-nav {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  max-width: none;
+  margin: 0;
+  padding: 0.55rem 1rem;
+  background: var(--background-secondary);
+  border-bottom: 1px solid var(--atlas-line);
+}
+@v .brewin-atlas-nav-list,
+@v .brewin-atlas-nav-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+@v .brewin-atlas-nav-tools {
+  flex: 1 1 auto;
+  justify-content: flex-end;
+  gap: 0.4rem;
+}
+@v .brewin-atlas-nav-tools:empty {
+  display: none;
+}
+@v .brewin-atlas-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  height: 2.25rem;
+  padding: 0 0.85rem;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+@v .brewin-atlas-nav-item.is-home { --here: var(--atlas-f0); --on-here: var(--atlas-on0); }
+@v .brewin-atlas-nav-item.is-explore { --here: var(--atlas-f1); --on-here: var(--atlas-on1); }
+@v .brewin-atlas-nav-item.is-map { --here: var(--atlas-f3); --on-here: var(--atlas-on3); }
+@v .brewin-atlas-nav-item.is-relations { --here: var(--atlas-f4); --on-here: var(--atlas-on4); }
+@v .brewin-atlas-nav-item.is-analytics { --here: var(--atlas-f5); --on-here: var(--atlas-on5); }
+@v .brewin-atlas-nav-icon {
+  display: flex;
+  color: var(--here);
+}
+@v .brewin-atlas-nav-icon svg {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+@v .brewin-atlas-nav-item:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+@v .brewin-atlas-nav-item.is-here,
+@v .brewin-atlas-nav-item.is-here .brewin-atlas-nav-icon {
+  background: var(--here);
+  color: var(--on-here);
+}
+@v .brewin-atlas-nav-tools .brewin-atlas-search-box {
+  flex: 0 1 19rem;
+  margin: 0;
+}
+@v .brewin-atlas-search-box,
+@v .brewin-atlas-header-btn {
+  min-height: 2.25rem;
+  border: 1px solid var(--atlas-line);
+  border-radius: 999px;
+  background: var(--background-primary);
+  color: var(--text-muted);
+}
+@v .brewin-atlas-header-btn {
+  padding: 0 0.8rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+@v .brewin-atlas-header-btn:hover,
+@v .brewin-atlas-search-box:hover {
+  border-color: var(--background-modifier-border-hover);
+  color: var(--text-normal);
+}
+@v .brewin-atlas-header-btn.is-active {
+  border-color: transparent;
+  background: var(--atlas-f4);
+  color: var(--atlas-on4);
+}
+@v .brewin-atlas-header {
+  border-bottom-color: var(--atlas-line);
+  background: var(--background-secondary-alt);
+}
+
+@v:is(.brewin-atlas, .brewin-links) {
+  padding: 0;
+}
+
+/* ── Home ───────────────────────────────────────────────────────────────────── */
+@v .brewin-atlas-home {
+  background: var(--background-primary);
+}
+@v .brewin-atlas-home > .brewin-atlas-dash {
+  max-width: 90rem;
+  margin: 0 auto;
+  padding: 1rem 1rem 2.5rem;
+}
+@v .brewin-atlas-hero {
+  position: relative;
+  height: clamp(20rem, 46cqw, 41rem);
+  border-radius: 20px;
+  background: var(--atlas-sea);
+  overflow: hidden;
+}
+@v .brewin-atlas-hero-map {
+  position: absolute;
+  inset: 0.75rem 0 2.2rem 0;
+}
+@v .brewin-atlas-world {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+@v .brewin-atlas-world.is-live {
+  cursor: crosshair;
+}
+@v .brewin-atlas-hero-text {
+  position: absolute;
+  z-index: 1;
+  left: 1.5rem;
+  bottom: 3.1rem;
+  max-width: 21rem;
+  pointer-events: none;
+}
+@v .brewin-atlas-hero-total {
+  margin: 0;
+  color: var(--text-normal);
+  font-size: clamp(2.6rem, 6.4cqw, 5.4rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.045em;
+  line-height: 0.95;
+  text-shadow: 0 0 18px var(--atlas-sea), 0 0 6px var(--atlas-sea);
+}
+@v .brewin-atlas-hero-sub {
+  margin-top: 0.6rem;
+  color: var(--text-normal);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  text-shadow: 0 0 8px var(--atlas-sea), 0 0 3px var(--atlas-sea);
+}
+@v .brewin-atlas-hero-ask {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  height: 2.9rem;
+  margin-top: 1rem;
+  padding: 0 1.1rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--text-normal);
+  box-shadow: none;
+  color: var(--background-primary);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  pointer-events: auto;
+  cursor: pointer;
+}
+@v .brewin-atlas-hero-ask:hover {
+  background: var(--atlas-f1);
+  color: var(--atlas-on1);
+}
+@v .brewin-atlas-hero-ask span {
+  display: flex;
+}
+@v .brewin-atlas-hero-read {
+  position: absolute;
+  right: 1.5rem;
+  bottom: 0.75rem;
+  left: 1.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1rem;
+  min-height: 1.3rem;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+@v .brewin-atlas-hero-bit {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--text-normal);
+  font-variant-numeric: tabular-nums;
+}
+@v .brewin-atlas-dot {
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 50%;
+  background: var(--fam);
+}
+
+@v .brewin-atlas-families {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.6rem;
+  margin: 0.75rem 0;
+}
+@v .brewin-atlas-family {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  height: auto;
+  min-height: 6.1rem;
+  padding: 0.75rem 0.9rem;
+  border: 0;
+  border-radius: 14px;
+  background: var(--fam);
+  box-shadow: none;
+  color: var(--on-fam);
+  text-align: left;
+  white-space: normal;
+  cursor: pointer;
+  transition: transform 140ms ease-out, opacity 140ms ease-out;
+}
+@v .brewin-atlas-family:hover {
+  background: var(--fam);
+  transform: translateY(-3px);
+}
+@v .brewin-atlas-family.is-off {
+  opacity: 0.45;
+}
+@v .brewin-atlas-family.is-on {
+  outline: 3px solid var(--text-normal);
+  outline-offset: 2px;
+}
+@v .brewin-atlas-family-icon {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.8rem;
+  display: flex;
+}
+@v .brewin-atlas-family-icon svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+@v .brewin-atlas-family-count {
+  font-size: 1.75rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+@v .brewin-atlas-family-name {
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+@v .brewin-atlas-dash-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+@v .brewin-atlas-card {
+  grid-column: span 12;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 1.1rem 1.2rem 1.2rem;
+  border-radius: 16px;
+  background: var(--background-secondary);
+  box-shadow: var(--atlas-lift);
+}
+@container atlas (min-width: 56rem) {
+  @v .brewin-atlas-card.is-wide { grid-column: span 7; }
+  @v .brewin-atlas-card.is-narrow { grid-column: span 5; }
+  @v .brewin-atlas-card.is-third { grid-column: span 4; }
+}
+@v .brewin-atlas-card-head {
+  margin-bottom: 0.9rem;
+}
+@v .brewin-atlas-card-title {
+  margin: 0;
+  color: var(--text-normal);
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+}
+@v .brewin-atlas-card-note {
+  margin-top: 0.2rem;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+@v .brewin-atlas-card-go,
+@v .brewin-atlas-starter-all {
+  align-self: flex-start;
+  height: auto;
+  min-height: 2.25rem;
+  margin-top: 0.8rem;
+  padding: 0 1rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--text-normal);
+  box-shadow: none;
+  color: var(--background-primary);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* ── Charts ─────────────────────────────────────────────────────────────────── */
+@v .brewin-atlas-bars {
+  display: grid;
+  gap: 0.1rem;
+}
+@v .brewin-atlas-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  width: 100%;
+  height: auto;
+  padding: 0.35rem 0.4rem 0.4rem;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  box-shadow: none;
+  color: var(--text-normal);
+  text-align: left;
+}
+@v button.brewin-atlas-bar {
+  cursor: pointer;
+}
+@v button.brewin-atlas-bar:hover {
+  background: var(--background-modifier-hover);
+}
+@v .brewin-atlas-bar-label {
+  overflow: hidden;
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@v .brewin-atlas-bar-value {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+@v .brewin-atlas-bar-track {
+  grid-column: 1 / -1;
+  height: 0.6rem;
+  border-radius: 4px;
+  background: var(--atlas-shade);
+}
+@v .brewin-atlas-stack {
+  display: flex;
+  gap: 2px;
+  width: var(--share, 100%);
+  height: 0.6rem;
+  border-radius: 4px;
+  overflow: hidden;
+}
+@v .brewin-atlas-stack.is-tall {
+  height: 1.5rem;
+  margin-bottom: 0.6rem;
+  border-radius: 7px;
+}
+@v .brewin-atlas-seg {
+  --ink: var(--fam, var(--atlas-f2));
+  flex: var(--n, 1) 1 0;
+  min-width: 0;
+  background: var(--ink);
+}
+/* As the map draws its pins: solid stands, striped is to come, faded is gone, and an outline is not known. */
+@v .brewin-atlas-seg.is-planned {
+  background: repeating-linear-gradient(135deg, var(--ink) 0 3px, transparent 3px 6px);
+}
+@v .brewin-atlas-seg.is-gone {
+  background: color-mix(in srgb, var(--ink) 32%, var(--background-secondary));
+}
+@v .brewin-atlas-seg.is-unknown {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--text-faint);
+}
+@v .brewin-atlas-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.9rem;
+  margin: 0 0.4rem 0.5rem;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+@v .brewin-atlas-key-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+@v .brewin-atlas-key-item .brewin-atlas-seg {
+  flex: none;
+  width: 1.1rem;
+  height: 0.7rem;
+  border-radius: 3px;
+  --ink: var(--fam, var(--text-muted));
+}
+
+@v .brewin-atlas-cols {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+@v .brewin-atlas-cols-read {
+  min-height: 2.6rem;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+@v .brewin-atlas-cols-big {
+  color: var(--text-normal);
+  font-size: 1.75rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+}
+@v .brewin-atlas-cols-parts {
+  margin-left: 0.8rem;
+}
+@v .brewin-atlas-cols-plot {
+  display: flex;
+  flex: 1 1 13rem;
+  align-items: stretch;
+  gap: 2px;
+  min-height: 13rem;
+  border-bottom: 1px solid var(--background-modifier-border-hover);
+}
+@v .brewin-atlas-col {
+  display: flex;
+  flex: 1 1 0;
+  align-items: flex-end;
+  min-width: 0;
+}
+@v .brewin-atlas-col-bar {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 1px;
+  width: 100%;
+  height: var(--share);
+  min-height: 1px;
+  border-radius: 4px 4px 0 0;
+  overflow: hidden;
+  opacity: 0.82;
+}
+@v .brewin-atlas-col.is-on .brewin-atlas-col-bar {
+  opacity: 1;
+}
+@v .brewin-atlas-col.is-on {
+  background: linear-gradient(to top, var(--background-modifier-hover), transparent);
+}
+@v .brewin-atlas-cols-axis {
+  position: relative;
+  height: 1.4rem;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+@v .brewin-atlas-cols-axis span {
+  position: absolute;
+  top: 0.3rem;
+  left: var(--at);
+  transform: translateX(-50%);
+}
+
+@v .brewin-atlas-tree {
+  flex: 1 1 auto;
+}
+@v .brewin-atlas-tree > .brewin-atlas-tree-wide {
+  position: relative;
+  height: 100%;
+  min-height: 25rem;
+}
+@v .brewin-atlas-tree > .brewin-atlas-tree-tall {
+  position: relative;
+  display: none;
+  aspect-ratio: 340 / 380;
+}
+@container atlas (max-width: 34rem) {
+  @v .brewin-atlas-tree > .brewin-atlas-tree-wide { display: none; }
+  @v .brewin-atlas-tree > .brewin-atlas-tree-tall { display: block; }
+}
+@v .brewin-atlas-tile {
+  position: absolute;
+  top: var(--y);
+  left: var(--x);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  width: calc(var(--w) - 2px);
+  height: calc(var(--h) - 2px);
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: min(5px, 12%);
+  /* Neighbours in one family step toward the card, so their edges show. */
+  background: color-mix(in srgb, var(--fam) calc(100% - var(--step) * 5%), var(--background-secondary));
+  box-shadow: none;
+  color: var(--on-fam);
+  line-height: 1.15;
+  text-align: left;
+  overflow: hidden;
+  cursor: pointer;
+}
+@v .brewin-atlas-tile.has-text {
+  padding: 0.4rem 0.5rem;
+}
+@v .brewin-atlas-tile:hover {
+  background: var(--fam);
+  outline: 2px solid var(--text-normal);
+  outline-offset: -2px;
+}
+@v .brewin-atlas-tile-count {
+  font-size: 0.9375rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+@v .brewin-atlas-tile-count.is-big {
+  font-size: 1.75rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+@v .brewin-atlas-tile-name {
+  max-width: 100%;
+  font-size: 0.75rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@v .brewin-atlas-dash-foot,
+@v .brewin-atlas-starter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+@v .brewin-atlas-foot-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: auto;
+  min-height: 2.25rem;
+  padding: 0.2rem 0.95rem;
+  border: 1px solid var(--fam, var(--background-modifier-border-hover));
+  border-radius: 999px;
+  background: none;
+  box-shadow: none;
+  color: var(--text-normal);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: normal;
+  cursor: pointer;
+}
+@v .brewin-atlas-foot-chip:hover {
+  background: var(--fam, var(--background-modifier-hover));
+  color: var(--on-fam, var(--text-normal));
+}
+@v .brewin-atlas-foot-chip span {
+  display: flex;
+}
+@v .brewin-atlas-guide-card {
+  max-width: none;
+  margin: 0.75rem 0;
+}
+
+/* ── The map ────────────────────────────────────────────────────────────────── */
+@v .brewin-atlas-map-wrap .brewin-atlas-map {
+  background: var(--atlas-sea);
+}
+@v .brewin-atlas-panel {
+  flex-basis: 17rem;
+  background: var(--background-secondary);
+  border-right-color: var(--atlas-line);
+}
+@v .brewin-atlas-status {
+  border-top-color: var(--atlas-line);
+  background: var(--background-secondary-alt);
+}
+@v .brewin-atlas-map .leaflet-bar a {
+  border-color: var(--atlas-line);
+  background: var(--background-secondary);
+  color: var(--text-normal);
+}
+@v .brewin-atlas-insight {
+  position: absolute;
+  z-index: 1;
+  bottom: 1.5rem;
+  left: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  width: 15.5rem;
+  max-height: calc(100% - 9rem);
+  padding: 0.7rem 0.75rem;
+  border-radius: 14px;
+  background: var(--background-secondary);
+  box-shadow: 0 4px 18px rgb(0 12 24 / 30%);
+  overflow-y: auto;
+}
+@v .brewin-atlas-insight-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  width: 100%;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+@v .brewin-atlas-insight-count {
+  color: var(--text-normal);
+  font-size: 1.375rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+@v .brewin-atlas-insight-fold {
+  display: flex;
+  align-self: center;
+  margin-left: auto;
+}
+@v .brewin-atlas-insight-label {
+  margin: 0.4rem 0.4rem 0.2rem;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+@v .brewin-atlas-starter {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 50%;
+  width: min(38rem, calc(100% - 2rem));
+  padding: 1.3rem 1.4rem 1.4rem;
+  border-radius: 20px;
+  background: var(--background-secondary);
+  box-shadow: 0 10px 40px rgb(0 12 24 / 40%);
+  transform: translate(-50%, -50%);
+}
+@v .brewin-atlas-starter-title {
+  color: var(--text-normal);
+  font-size: 1.375rem;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+@v .brewin-atlas-starter-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.6rem;
+  margin-top: 0.9rem;
+}
+@v .brewin-atlas-starter-row .brewin-atlas-family {
+  min-height: 5rem;
+}
+
+/* ── Explore ────────────────────────────────────────────────────────────────── */
+.workspace-leaf-content .view-content.brewin-atlas-explore.brewin-atlas-vivid {
+  padding: 0 0 3rem;
+}
+@v.brewin-atlas-explore > :not(.brewin-atlas-nav) {
+  width: calc(100% - 2rem);
+  max-width: 64rem;
+}
+@v .brewin-atlas-explore-head {
+  margin-top: 1.6rem;
+}
+@v .brewin-atlas-explore-title {
+  font-size: clamp(1.8rem, 4.4cqw, 3rem);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+}
+@v .brewin-atlas-explore-bar input[type="text"] {
+  height: 3.4rem;
+  padding-left: 3rem;
+  border: 2px solid var(--atlas-f1);
+  border-radius: 999px;
+  background: var(--background-secondary);
+  color: var(--text-normal);
+  font-size: 1.0625rem;
+}
+@v .brewin-atlas-explore-bar-icon {
+  left: 1.1rem;
+}
+@v .brewin-atlas-explore-pick {
+  height: 2.4rem;
+  padding: 0 2rem 0 1rem;
+  border: 1px solid var(--atlas-line);
+  border-radius: 999px;
+  background-color: var(--background-secondary);
+  box-shadow: none;
+}
+@v .brewin-atlas-explore-pick.is-set {
+  border-color: var(--atlas-f1);
+  background-color: color-mix(in srgb, var(--atlas-f1) 20%, var(--background-secondary));
+  font-weight: 600;
+}
+@v .brewin-atlas-ideas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 0.6rem;
+}
+@v .brewin-atlas-ideas .brewin-atlas-family-name {
+  max-width: 13rem;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+@v :is(.brewin-atlas-answer, .brewin-atlas-explore-subject, .brewin-atlas-explore-group) {
+  margin-bottom: 0.75rem;
+  padding: 1.1rem 1.2rem;
+  border: 0;
+  border-radius: 16px;
+  background: var(--background-secondary);
+  box-shadow: var(--atlas-lift);
+}
+@v .brewin-atlas-explore-group {
+  margin-top: 0.75rem;
+}
+@v .brewin-atlas-answer-headline {
+  font-size: clamp(1.4rem, 3cqw, 2.1rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+@v .brewin-atlas-answer-picture {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  margin-top: 1rem;
+}
+@v .brewin-atlas-answer-map {
+  position: relative;
+  height: 17rem;
+  border-radius: 12px;
+  background: var(--atlas-sea);
+  overflow: hidden;
+}
+@container atlas (min-width: 44rem) {
+  @v .brewin-atlas-answer-picture { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+}
+@v .brewin-atlas-explore-chip,
+@v .brewin-atlas-intel-copy,
+@v .brewin-atlas-intel-big-button {
+  border: 1px solid var(--background-modifier-border-hover);
+  border-radius: 999px;
+  background: none;
+  color: var(--text-normal);
+}
+@v .brewin-atlas-explore-chip.is-on {
+  border-color: transparent;
+  background: var(--atlas-f1);
+  color: var(--atlas-on1);
+  font-weight: 600;
+}
+
+/* The card over the map says as much in half the height. */
+@v .brewin-atlas-insight .brewin-atlas-bars {
+  gap: 0;
+}
+@v .brewin-atlas-insight .brewin-atlas-bar {
+  gap: 0.1rem 0.5rem;
+  padding: 0.12rem 0;
+}
+@v .brewin-atlas-insight .brewin-atlas-bar-label,
+@v .brewin-atlas-insight .brewin-atlas-bar-value {
+  font-size: 0.75rem;
+}
+@v .brewin-atlas-insight .brewin-atlas-bar-track,
+@v .brewin-atlas-insight .brewin-atlas-bar .brewin-atlas-stack {
+  height: 0.3rem;
+}
+@v .brewin-atlas-insight .brewin-atlas-insight-label {
+  margin: 0.2rem 0 0;
+}
+@v .brewin-atlas-panel button:not(.clickable-icon, .brewin-atlas-layer-name) {
+  border-radius: 999px;
+}
+@v input[type="checkbox"] {
+  --checkbox-color: var(--interactive-accent);
+  --checkbox-color-hover: var(--interactive-accent-hover);
+  --checkbox-marker-color: var(--text-on-accent);
+}
+
+/* ── Relations ──────────────────────────────────────────────────────────────── */
+@v .brewin-atlas-relations-stage {
+  background: radial-gradient(circle at 50% 50%, var(--background-primary), var(--atlas-sea) 85%);
+}
+@v .brewin-atlas-relations-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: min(38rem, calc(100% - 2rem));
+  margin: auto;
+  text-align: left;
+}
+@v .brewin-atlas-relations-empty .brewin-atlas-insight-label {
+  margin: 1rem 0 0;
+}
+@v .brewin-atlas-relations-empty .brewin-atlas-starter-chips {
+  margin-top: 0.4rem;
+}
+
+@v .brewin-atlas-relations-node:not(.is-virtual, .is-focus) .brewin-atlas-relations-node-dot {
+  fill: var(--dot, var(--background-primary));
+}
+@v .brewin-atlas-relations-node.is-focus .brewin-atlas-relations-node-dot {
+  fill: var(--text-normal);
+  stroke: var(--atlas-f4);
+  stroke-width: 5;
+}
+@v .brewin-atlas-relations-node text {
+  font-weight: 500;
+}
+@v .brewin-atlas-relations-edge {
+  stroke-width: 1.6;
+  opacity: 0.85;
+}
+@v .brewin-atlas-relations-edge.is-extra {
+  stroke-width: 1;
+  opacity: 0.35;
+}
+@v .brewin-atlas-relations-fieldbox {
+  fill-opacity: 0.12;
+}
+
+/* ── Analytics ──────────────────────────────────────────────────────────────── */
+.workspace-leaf-content .view-content.brewin-atlas-intel.brewin-atlas-vivid {
+  max-width: none;
+  padding: 0 0 3rem;
+}
+@v .brewin-atlas-analytics-tabs {
+  gap: 0.35rem;
+  max-width: none;
+  margin: 0;
+  padding: 0.8rem 1rem 0.2rem;
+  border: 0;
+}
+@v .brewin-atlas-analytics-tab {
+  height: 2.25rem;
+  padding: 0 0.95rem;
+  border: 1px solid var(--atlas-line);
+  border-radius: 999px;
+  background: var(--background-secondary);
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+@v .brewin-atlas-analytics-tab.is-active {
+  border-color: transparent;
+  background: var(--atlas-f5);
+  color: var(--atlas-on5);
+}
+@v .brewin-atlas-analytics-tab::before,
+@v .brewin-atlas-analytics-tab::after,
+@v .brewin-atlas-intel-section-title::before,
+@v .brewin-atlas-intel-section-title::after {
+  content: none;
+}
+@v .brewin-atlas-analytics-body {
+  max-width: 84rem;
+  margin: 0 auto;
+  padding: 0.5rem 1rem 0;
+}
+@container atlas (min-width: 56rem) {
+  @v .brewin-atlas-analytics-body:not(.is-updates) {
+    columns: 2;
+    column-gap: 0.75rem;
+  }
+  @v .brewin-atlas-analytics-body > :is(.brewin-atlas-analytics-scope, .brewin-atlas-intel-header) {
+    column-span: all;
+  }
+}
+@v .brewin-atlas-intel-section {
+  --fam: var(--atlas-f2);
+  display: inline-block;
+  width: 100%;
+  margin: 0 0 0.75rem;
+  padding: 1.1rem 1.2rem;
+  border-radius: 16px;
+  background: var(--background-secondary);
+  box-shadow: var(--atlas-lift);
+  break-inside: avoid;
+}
+@v .brewin-atlas-intel-section:nth-of-type(6n + 2) { --fam: var(--atlas-f4); }
+@v .brewin-atlas-intel-section:nth-of-type(6n + 3) { --fam: var(--atlas-f3); }
+@v .brewin-atlas-intel-section:nth-of-type(6n + 4) { --fam: var(--atlas-f5); }
+@v .brewin-atlas-intel-section:nth-of-type(6n + 5) { --fam: var(--atlas-f0); }
+@v .brewin-atlas-intel-section:nth-of-type(6n) { --fam: var(--atlas-f1); }
+@v .brewin-atlas-intel-section-head {
+  display: block;
+  margin-bottom: 0.7rem;
+  padding: 0;
+  border: 0;
+}
+@v .brewin-atlas-intel-section-title {
+  color: var(--text-normal);
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  text-transform: none;
+}
+@v .brewin-atlas-intel-section-sub {
+  margin: 0.15rem 0 0;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  text-align: left;
+}
+@v :is(.brewin-atlas-intel-row, .brewin-atlas-trust-row).has-share {
+  position: relative;
+  margin-bottom: 0.25rem;
+  padding: 0.35rem 0.4rem 0.75rem;
+}
+@v .has-share::before,
+@v .has-share::after {
+  content: "";
+  position: absolute;
+  bottom: 0.15rem;
+  left: 0.4rem;
+  width: calc(100% - 0.8rem);
+  height: 0.4rem;
+  border-radius: 3px;
+  background: var(--atlas-shade);
+}
+@v .has-share::after {
+  width: calc((100% - 0.8rem) * var(--n-share, 1));
+  max-width: calc(100% - 0.8rem);
+  background: linear-gradient(to right, var(--fam) var(--share), transparent 0);
+}
+@v :is(.brewin-atlas-intel-row, .brewin-atlas-trust-row) a {
+  color: var(--text-normal);
+  font-weight: 500;
+}
+@v :is(.brewin-atlas-intel-row, .brewin-atlas-trust-row) a:hover {
+  color: var(--text-accent);
+}
+@v :is(.brewin-atlas-intel-row-meta, .brewin-atlas-trust-value) {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+@v .brewin-atlas-intel-row {
+  flex-wrap: wrap;
+}
+@v .brewin-atlas-intel-row > .brewin-atlas-intel-chips {
+  flex: 1 1 100%;
+  margin-top: 0;
+}
+@v input[type="range"] {
+  --slider-thumb-radius: 50%;
+  --slider-track-background: var(--atlas-shade);
+  accent-color: var(--interactive-accent);
+}
+@v .brewin-atlas-intel-chip {
+  border-radius: 999px;
+  padding: 0.1rem 0.6rem;
+}
+@v .is-keyed:nth-of-type(2) { --fam: var(--atlas-f3); }
+@v .is-keyed:nth-of-type(3) { --fam: var(--atlas-f1); }
+@v .is-keyed:nth-of-type(4) { --fam: var(--atlas-f0); }
+@v .is-keyed:nth-of-type(5) { --fam: var(--atlas-f5); }
+
+/* Whatever a part is laid out as, hidden is hidden. */
+@v .is-hidden.is-hidden {
+  display: none;
+}
+
+/* ── Narrow panes and phones ────────────────────────────────────────────────── */
+@container atlas (max-width: 56rem) {
+  @v .brewin-atlas-families { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container atlas (max-width: 44rem) {
+  @v .brewin-atlas-nav {
+    padding: 0.3rem 0.4rem;
+  }
+  @v .brewin-atlas-nav-list {
+    flex: 1 1 100%;
+    gap: 0;
+  }
+  @v .brewin-atlas-nav-item {
+    flex: 1 1 0;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.15rem;
+    min-width: 0;
+    height: 3.1rem;
+    padding: 0;
+    border-radius: 12px;
+    font-size: 0.75rem;
+  }
+  @v .brewin-atlas-nav-tools {
+    flex: 1 1 100%;
+  }
+  /* Home says both things itself: a place is added from the foot of the page. */
+  @v .brewin-atlas-nav.is-home .brewin-atlas-nav-tools {
+    display: none;
+  }
+  @v .brewin-atlas-nav-tools .brewin-atlas-search-box {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  @v .brewin-atlas-home > .brewin-atlas-dash {
+    padding: 0.6rem 0.6rem 2rem;
+  }
+  @v .brewin-atlas-hero {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    padding: 1rem;
+  }
+  @v .brewin-atlas-hero-text,
+  @v .brewin-atlas-hero-map,
+  @v .brewin-atlas-hero-read {
+    position: static;
+    max-width: none;
+  }
+  @v .brewin-atlas-hero-map {
+    position: relative;
+    order: 1;
+    height: 46cqw;
+    margin: 0.8rem -0.6rem 0.4rem;
+  }
+  @v .brewin-atlas-hero-read {
+    order: 2;
+  }
+  @v .brewin-atlas-families {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  @v .brewin-atlas-card {
+    padding: 1rem 0.9rem;
+  }
+  @v .brewin-atlas-starter-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  @v .brewin-atlas-insight {
+    width: auto;
+    min-width: 11rem;
+    max-width: 15rem;
+  }
+}
+body.is-phone @v :is(.brewin-atlas-bar[aria-label], .brewin-atlas-foot-chip, .brewin-atlas-card-go, .brewin-atlas-starter-all, .brewin-atlas-analytics-tab, .brewin-atlas-insight-head, .brewin-atlas-header-btn, .brewin-atlas-search-box) {
+  min-height: 44px;
+}
+@media (prefers-reduced-motion: reduce) {
+  @v .brewin-atlas-family {
+    transition: none;
+  }
+}
+@v:is(.brewin-atlas-explore, .brewin-atlas-intel) {
+  padding-top: 0;
+  padding-right: 0;
+  padding-left: 0;
+}
+@v :is(.brewin-atlas-trust-btn, .brewin-atlas-prediction-btn, .brewin-atlas-pair-link) {
+  border: 1px solid var(--background-modifier-border-hover);
+  border-radius: 999px;
+  background: none;
+  box-shadow: none;
+  color: var(--text-normal);
+}
