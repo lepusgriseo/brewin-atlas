@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { TIME_FIELD_DEFAULTS, buildTimeIndex, cleanTime, factsAt, heldIn, pinsAt, routesAt, stopOf, yearIn, yearLabel } from "../src/timeline";
+import { TIME_FIELD_DEFAULTS, buildTimeIndex, cleanTime, coverageOf, factsAt, heldIn, pinsAt, routesAt, stopOf, yearIn, yearLabel } from "../src/timeline";
 import { applyFilters } from "../src/filter";
 import { CATEGORY_FIELD, emptyFilterState } from "../src/facets";
 import { Pin } from "../src/types";
@@ -110,4 +110,12 @@ test("routes appear by their notes' dates, and dropped ones never do", () => {
   assert.deepEqual(at_(2010, true), [["a", "Active"], ["c", "Active"]]);
   assert.equal(heldIn({ from: "2022-11" }, 2021), false);
   assert.equal(heldIn({ to: "2022" }, 2021), true);
+});
+
+test("a country stays on the map in every year, and is not counted as undated", () => {
+  const i = buildTimeIndex([pin("France", {}, "country"), pin("port", {})], TIME_FIELD_DEFAULTS, 2026);
+  assert.deepEqual(pinsAt(i, { year: 1900, mode: "standing", undated: false }).map((p) => p.path), ["France"]);
+  assert.deepEqual(pinsAt(i, { year: 1900, mode: "opened", undated: false }), []);
+  assert.equal(i.undatedCount, 1);
+  assert.equal(coverageOf(i, i.pins).total, 1);
 });

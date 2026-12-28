@@ -28,6 +28,8 @@ import { cardRelations, RelationsListModal } from "./relations/panel";
 import { RelationService } from "./relations/service";
 import { DataDetailsModal } from "./dataDetails";
 import { AtlasBlock } from "./atlasBlock";
+import { CountryBlock } from "./countryBlock";
+import { CountryStore } from "./countryStore";
 import { DataviewLike, pagesWithData } from "./dataviewApi";
 import { Route, parseRoutes } from "./routes";
 import { FALLBACK_CATEGORY, deriveCategory } from "./categories";
@@ -75,6 +77,7 @@ import { SavedArea } from "./tiles";
 export default class BrewinAtlasPlugin extends Plugin {
   settings!: BrewinAtlasSettings;
   store!: AtlasStore;
+  countries!: CountryStore;
   data!: DataPinSource;
   relations!: RelationService;
   mapCache!: MapCacheStore;
@@ -162,6 +165,8 @@ export default class BrewinAtlasPlugin extends Plugin {
       this.refreshViews();
     });
     this.store = new AtlasStore(this.app, this.settings, this.data);
+    this.countries = new CountryStore(this.app, () => this.settings.countryFiguresFolder);
+    for (const on of ["modify", "create", "delete"] as const) this.registerEvent(this.app.vault.on(on as "modify", (f) => this.countries.changed(f)));
     this.relations = new RelationService(this.app, () => this.settings, `${this.manifest.dir}/index`);
     this.registerRelations();
     this.registerMapCache();
@@ -201,6 +206,9 @@ export default class BrewinAtlasPlugin extends Plugin {
     // Lists and counts of pins inside notes, for what Dataview cannot see (the pins kept as data).
     this.registerMarkdownCodeBlockProcessor("brewin-atlas", (source, el, ctx) => {
       ctx.addChild(new AtlasBlock(el, this, source, ctx.sourcePath));
+    });
+    this.registerMarkdownCodeBlockProcessor("brewin-atlas-country", (source, el, ctx) => {
+      ctx.addChild(new CountryBlock(el, this, source, ctx.sourcePath));
     });
 
     // Only an edit inside Atlas's folders can change a pin, an edge or the feed. Rebuilding every
@@ -1375,6 +1383,16 @@ export default class BrewinAtlasPlugin extends Plugin {
     }
     const leaf = this.app.workspace.getLeaf("tab");
     await leaf.setViewState({ type: ANALYTICS_VIEW_TYPE, active: true });
+  }
+
+  /** The Countries screen, with a country added to what is compared. */
+  async openCountries(code?: string, year?: number): Promise<void> {
+    this.settings.analytics.lastTab = "countries";
+    await this.saveSettings();
+    await this.activateAnalyticsView();
+    const leaf = this.app.workspace.getLeavesOfType(ANALYTICS_VIEW_TYPE)[0];
+    await leaf?.loadIfDeferred();
+    if (leaf?.view instanceof AnalyticsView) leaf.view.showCountries(code, year);
   }
 
   /** Entity key to note path, so a name in the feed can become a link to the note. */

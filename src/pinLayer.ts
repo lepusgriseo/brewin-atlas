@@ -75,6 +75,8 @@ export interface PinLayerEvents {
   onTypedRelations: (path: string, el: HTMLElement) => void;
   /** About when the place's named period began, when the vault says. */
   periodLine: (pin: Pin) => string | null;
+  /** A country's population and GDP, in the year on show. */
+  onFigures: (pin: Pin, el: HTMLElement) => void;
   trustRules: () => TrustRules;
   /** "Mark as checked" on a card. */
   onCheck: (path: string, title: string) => void;
@@ -365,6 +367,8 @@ export class PinLayer {
       text: describe(trust),
       attr: { title: trust.source },
     });
+
+    if (pin.category === "country") this.events.onFigures(pin, el.createDiv());
 
     // Only the configured facet fields, in configured order — a note may carry a dozen keys and
     // a popup listing all of them stops being readable.

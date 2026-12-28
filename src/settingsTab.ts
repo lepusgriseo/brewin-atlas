@@ -116,6 +116,12 @@ export class BrewinAtlasSettingTab extends PluginSettingTab {
             s.sourcesNote = v.trim();
             await this.plugin.saveSettings();
           }))),
+        settingRow("Country figures folder", "Holds population.json, gdp.json and former.json, which a country note's charts are drawn from. Empty: none are drawn.", (sr) => sr.addText((t) =>
+          t.setValue(s.countryFiguresFolder).onChange(async (v) => {
+            s.countryFiguresFolder = v.trim();
+            this.plugin.countries.drop();
+            await this.plugin.saveSettings();
+          }))),
         settingRow("Events folder", "Where events approved from the feed are written, in a folder for each year. Empty: Events, inside the feed folder.", (sr) => sr.addText((t) =>
           t.setValue(s.eventsFolder).onChange(async (v) => {
             s.eventsFolder = v.trim();

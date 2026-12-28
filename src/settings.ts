@@ -48,7 +48,7 @@ export interface AnalyticsOptions {
   lastTab: AnalyticsTab;
 }
 
-export type AnalyticsTab = "structure" | "coverage" | "trust" | "chokepoints" | "links" | "predictions" | "updates" | "news";
+export type AnalyticsTab = "countries" | "structure" | "coverage" | "trust" | "chokepoints" | "links" | "predictions" | "updates" | "news";
 
 /** Folded in from Brewin Intel: the article-fetch subprocess. */
 export interface ScriptConfig {
@@ -262,6 +262,8 @@ export interface BrewinAtlasSettings {
   trustNote: string;
   /** The note whose yaml block lists every source, by name. */
   sourcesNote: string;
+  /** The folder of population.json, gdp.json and former.json, read by a country note's charts. Empty: none are drawn. */
+  countryFiguresFolder: string;
   /** Where approved events are written; empty for an Events folder inside the feed folder. */
   eventsFolder: string;
   /** The folder of playbook notes, which say what tends to follow an event. Empty: none are used. */
@@ -477,6 +479,7 @@ export const DEFAULT_SETTINGS: BrewinAtlasSettings = {
   relationsNote: "Schema Relations",
   trustNote: "Schema Trust",
   sourcesNote: "Sources",
+  countryFiguresFolder: "05_Resources/Geography/Countries/_data",
   eventsFolder: "",
   playbooksFolder: "",
   scenariosFolder: "",

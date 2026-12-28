@@ -47,10 +47,10 @@ export function stack(parent: HTMLElement, segments: Segment[], share = 1): HTML
   return bar;
 }
 
-/** Bars side by side on one scale, the longest filling the track. */
-export function bars(parent: HTMLElement, rows: BarRow[], format: (x: number) => string = short): void {
+/** Bars side by side on one scale, the longest filling the track, unless a list beside it has a longer one: `least`. */
+export function bars(parent: HTMLElement, rows: BarRow[], format: (x: number) => string = short, least = 1): void {
   const list = parent.createDiv({ cls: "brewin-atlas-bars" });
-  const max = Math.max(...rows.map(total), 1);
+  const max = Math.max(...rows.map(total), least);
   for (const r of rows) {
     const row = r.onClick ? list.createEl("button", { cls: "brewin-atlas-bar" }) : list.createDiv({ cls: "brewin-atlas-bar" });
     if (r.family !== undefined) row.addClass(familyClass(r.family).trim());

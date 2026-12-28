@@ -15,6 +15,7 @@ import { coOccurring } from "./cooccurrence";
 import { isoDate, relativeDays } from "./dates";
 import { Digest, articleDay, pinsNaming, weekLabel, weekStart, weeksWithNews } from "./digest";
 import { neverCovered, quietWatches } from "./gaps";
+import { CountriesScreen } from "./countriesScreen";
 import { drawShares, stack } from "./charts";
 import { renderNav } from "./shell";
 import type BrewinAtlasPlugin from "./main";
@@ -42,6 +43,7 @@ export const LEGACY_INTEL_VIEW_TYPE = "brewin-atlas-intel";
 export const CHOKEPOINT_KM = 60;
 
 const TABS: { id: AnalyticsTab; label: string; icon: string }[] = [
+  { id: "countries", label: "Countries", icon: "flag" },
   { id: "structure", label: "Structure", icon: "git-fork" },
   { id: "coverage", label: "Coverage", icon: "clipboard-list" },
   { id: "trust", label: "Trust", icon: "shield-check" },
@@ -58,6 +60,7 @@ export class AnalyticsView extends ItemView {
     private plugin: BrewinAtlasPlugin
   ) {
     super(leaf);
+    this.countries = new CountriesScreen(plugin, (path, newTab) => this.openNote(path, newTab));
   }
 
   getViewType(): string {
@@ -78,9 +81,20 @@ export class AnalyticsView extends ItemView {
     this.render();
   }
 
+  async onClose(): Promise<void> {
+    this.countries.close();
+  }
+
   /** Today, as the pure modules want it. Read once per render so a section cannot disagree. */
   private today(): string {
     return isoDate(new Date()) ?? "1970-01-01";
+  }
+
+  private countries: CountriesScreen;
+
+  showCountries(code?: string, year?: number): void {
+    this.countries.show(code, year);
+    this.render();
   }
 
   /** Set by the plugin when a refresh arrived while this view was out of sight. */
@@ -111,7 +125,8 @@ export class AnalyticsView extends ItemView {
 
     // Drawn first and measured after: a section whose rows all count the same thing gets bars behind them.
     const measure = () => drawShares(body);
-    if (tab === "structure") this.renderStructure(body);
+    if (tab === "countries") void this.countries.render(body);
+    else if (tab === "structure") this.renderStructure(body);
     else if (tab === "coverage") this.renderCoverage(body);
     else if (tab === "trust") void this.renderTrust(body).then(measure);
     else if (tab === "chokepoints") void this.renderChokepoints(body).then(measure);

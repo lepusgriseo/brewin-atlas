@@ -182,6 +182,8 @@ export interface TimeIndex {
 }
 
 const KNOWN_BY = ["Known by"];
+/** A country note carries no date, and is wanted in every year. */
+const timeless = (pin: Pin): boolean => pin.category === "country";
 
 export function buildTimeIndex(
   pins: Pin[],
@@ -209,7 +211,7 @@ export function buildTimeIndex(
     to[i] = life.to;
     if (from[i] === NONE) by[i] = firstYear(fm, KNOWN_BY);
     if (by[i] !== NONE) years.add(by[i]);
-    if (from[i] === NONE && to[i] === NONE && by[i] === NONE && !planned[i]) undatedCount++;
+    if (from[i] === NONE && to[i] === NONE && by[i] === NONE && !planned[i] && !timeless(pin)) undatedCount++;
     for (const s of historyOf(fm)) for (const y of [s.from, s.to]) if (y !== null) years.add(y);
     if (from[i] === NONE && to[i] === NONE) return;
     dated++;
@@ -243,7 +245,7 @@ export function coverageOf(index: TimeIndex, chosen: Pin[]): Coverage {
   const out: Coverage = { dated: 0, total: 0, knownBy: 0, closedUnknown: 0, kinds: [] };
   for (const pin of chosen) {
     const i = at.get(pin);
-    if (i === undefined || index.planned[i]) continue;
+    if (i === undefined || index.planned[i] || timeless(pin)) continue;
     let k = kinds.get(pin.category);
     if (!k) kinds.set(pin.category, (k = { kind: pin.category, dated: 0, total: 0 }));
     k.total++;
@@ -294,7 +296,8 @@ export function pinsAt(index: TimeIndex, t: TimeFilter): Pin[] {
       continue;
     }
     if (a === NONE && b === NONE) {
-      if (t.undated) out.push(pins[i]);
+      // A country is where its figures are read, whatever the year; it did not open in one.
+      if (t.undated || (timeless(pins[i]) && t.mode === "standing")) out.push(pins[i]);
       continue;
     }
     if (t.mode === "opened") {

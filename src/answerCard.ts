@@ -14,7 +14,7 @@ export function drawAnswer(parent: HTMLElement, d: Direct, onOther: (item: FindI
   const card = parent.createDiv({ cls: "brewin-atlas-home-card brewin-atlas-answer" });
   card.createDiv({ cls: "brewin-atlas-answer-headline", text: a.headline, attr: { role: "heading", "aria-level": "2" } });
   for (const line of a.lines) card.createDiv({ cls: "brewin-atlas-answer-line", text: line });
-  if (a.places.length > 1) drawPicture(card, a, d.query.ask === "near");
+  if (a.places.length > 1) drawPicture(card, a, d.query?.ask === "near");
   else if (a.table) drawTable(card, a.table);
   if (a.unknown.length) {
     const gap = card.createDiv({ cls: "brewin-atlas-answer-gap" });
@@ -41,7 +41,7 @@ export function drawAnswer(parent: HTMLElement, d: Direct, onOther: (item: FindI
 
 function drawTable(parent: HTMLElement, t: NonNullable<Answer["table"]>): void {
   parent.createDiv({ cls: "brewin-atlas-insight-label", text: t.head[0] });
-  bars(parent, t.rows.map(([label, v]) => ({ label, value: v, segments: [{ name: t.head[1], value: Number(v.replace(/,/g, "")) || 0 }] })));
+  bars(parent, t.rows.map(([label, v], i) => ({ label, value: v, segments: [{ name: t.head[1], value: t.values?.[i] ?? (Number(v.replace(/,/g, "")) || 0) }] })));
 }
 
 /** Where the places are, how many of them work, and how they divide up. */

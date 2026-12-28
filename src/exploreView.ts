@@ -53,6 +53,8 @@ const IDEAS: [number, string, string][] = [
   [1, "globe", "How many data centres in the United Kingdom?"],
   [5, "building-2", "What does Glencore own?"],
   [4, "gem", "Which stone circles are in Scotland?"],
+  [1, "users", "What was the population of France in 1900?"],
+  [0, "trending-up", "What were the largest economies in 1970?"],
 ];
 
 export class ExploreView extends ItemView {
@@ -100,7 +102,8 @@ export class ExploreView extends ItemView {
 
   async setState(state: unknown, result: Parameters<ItemView["setState"]>[1]): Promise<void> {
     const q = (state as { question?: unknown } | null)?.question;
-    if (typeof q === "string" && q !== this.question) this.ask(q);
+    // A tab brought back at start-up is given its old question late: it must not wipe one asked in the meantime.
+    if (typeof q === "string" && q !== "" && this.box.value.trim() === "") this.ask(q);
     await super.setState(state, result);
   }
 
@@ -230,7 +233,7 @@ export class ExploreView extends ItemView {
     const direct = await this.plugin.questions.answer(this.question, sources.find);
     if (run !== this.run) return;
     this.vocab = vocab;
-    this.chosen = direct ? direct.query : {};
+    this.chosen = direct?.query ?? {};
     this.drawForm();
     this.results = this.answer(this.question, sources, direct);
     this.expanded.clear();
@@ -417,7 +420,7 @@ export class ExploreView extends ItemView {
     const r = this.results;
     this.out.empty();
     if (!r) return;
-    if (r.direct) drawAnswer(this.out, r.direct, (o) => this.askAbout(r.direct!.query, o));
+    if (r.direct) drawAnswer(this.out, r.direct, (o) => r.direct?.query && this.askAbout(r.direct.query, o));
     // The answer comes first, so the notes it is about are left to the lists below it.
     else for (const s of r.subjects) this.drawSubject(s);
     if (r.groups.length === 0) {

@@ -1,6 +1,7 @@
 // The question box's Obsidian side: gathers what question.ts needs from the pins and names, once, and answers with it.
 // Shared by Explore and Ask Atlas, so both give the same answer.
 
+import { asksFigures, figuresAnswer, readFigures } from "./countryQuestion";
 import type { EvidenceAge } from "./evidenceAge";
 import type BrewinAtlasPlugin from "./main";
 import { Answer, countAnswer, holdsAnswer, nameFit, nearAnswer, ownerAnswer, parse, productsOf, Query, Vocab } from "./question";
@@ -9,7 +10,8 @@ import { FindIndex, FindItem, fold } from "./search";
 import { Pin } from "./types";
 
 export interface Direct {
-  query: Query;
+  /** The fields it was read as; null for a question about countries' figures, which has others. */
+  query: Query | null;
   answer: Answer;
   age: EvidenceAge | null;
   /** Other notes and places the name could mean. */
@@ -66,6 +68,11 @@ export class QuestionRunner {
   /** A direct answer, or null when the question is not one this can answer. */
   async answer(question: string, find?: FindIndex): Promise<Direct | null> {
     const r = await this.prepare(find);
+    if (asksFigures(question)) {
+      const figures = await this.plugin.countries.get();
+      const asked = figures && readFigures(question, figures);
+      if (figures && asked) return { query: null, answer: figuresAnswer(asked, figures, new Date().getFullYear()), age: null, others: [] };
+    }
     const query = parse(question, r.vocab);
     if (!query) return null;
     const got = await this.work(query, r);

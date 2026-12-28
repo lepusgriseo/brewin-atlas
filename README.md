@@ -138,6 +138,57 @@ allows it. OpenStreetMap's doesn't.
 
 </details>
 
+### Population and GDP
+
+A `brewin-atlas-country` block draws a country's population and GDP through time. Left empty it takes the country from the note's own name; or write a name or a three-letter code inside it.
+
+````
+```brewin-atlas-country
+France
+```
+````
+
+- Choose the years (since 1800, since 1950, all), total GDP or per person, and one of three GDP measures. The three are never joined, because their dollars differ.
+- Estimates are dashed, a missing year is left open, and a dotted upright marks a figure that does not carry on from the one before.
+- Point at a chart, tap it, or use the arrow keys, to read a year with its source. **Table** lists every figure.
+- The long-run GDP lists the papers behind it, as its publisher asks.
+
+The figures are read from `population.json`, `gdp.json` and `former.json` in the **Country figures folder** (settings), the first time something needs them. They don't come with the plugin.
+
+<details><summary>What the files hold</summary>
+
+```json
+{
+  "sources": { "wb": { "name": "World Bank", "licence": "CC BY 4.0", "url": "https://data.worldbank.org", "estimate": false } },
+  "countries": { "FRA": { "note": "France", "series": { "pop": [[2024, 68600000, "wb"], [2025, 69000000, "wb", "break"]] } } }
+}
+```
+
+- A point is a year, a value and its source; `"break"` marks one that does not carry on from the point before.
+- `note` is the exact name of the country's note.
+- Series: `pop`, `pop_wb` (a second population source, kept apart), `gdp_current`, `gdp_constant`, `gdp_long`, and per
+  person `gdp_pc_current`, `gdp_pc_constant`, `gdp_long_pc`.
+- `former.json` is for states that no longer exist.
+
+</details>
+
+### Countries, compared
+
+**Analytics → Countries** ranks every country by population or GDP in any year, and draws up to five on one chart.
+
+<details><summary>More</summary>
+
+- Tap a country in the list to put it on the chart, or pick it from the list above the chart.
+- A country with no figure is counted and named, never ranked as nothing. Where the year itself has none, the nearest
+  earlier figure within ten years is used, with its own year beside it.
+- States that no longer exist, and parts of a country, are listed apart: their land belongs to today's countries.
+- On the map, a country's card gives its figures for the year on the time slider. Countries stay on the map in every year.
+- The question box answers *population of France in 1900*, *GDP of Japan and Germany in 1970* and *largest economies in
+  1970*, with the year and source.
+- Old figures are for the land inside today's borders, not the states of the time.
+
+</details>
+
 ### Explore
 
 *What would you like to know?* Type a word, a name or a whole question, and get the notes, companies, places, events
@@ -417,6 +468,7 @@ What your notes are missing, and how they hang together.
 
 <details><summary>More</summary>
 
+- **Countries:** see [Countries, compared](#countries-compared).
 - **Structure:** the most-linked notes, separate groups, clusters, and notes that hold others together.
 - **Coverage:** links to notes nobody has written, how often a property is filled in, thin and stale notes.
 - **Suggested links:** notes with similar neighbours.

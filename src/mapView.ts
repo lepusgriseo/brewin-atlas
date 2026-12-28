@@ -33,6 +33,7 @@ import { areasIn, OVERVIEW_MAX_ZOOM, pinOf, summaryIn } from "./mapCache";
 import { SkeletonLayer } from "./skeleton";
 import { OfflineModal } from "./areaSaver";
 import { AtlasTileLayer } from "./tileLayer";
+import { drawCountryCard } from "./countryCard";
 import { TimeBar } from "./timeBar";
 import { EventLayer } from "./eventLayer";
 import { EventList } from "./eventList";
@@ -391,6 +392,7 @@ export class AtlasMapView extends ItemView {
         return p ? periodLine(p) : null;
       },
       onTypedRelations: (path, el) => void this.plugin.cardRelations(path, el, this.state.time?.year),
+      onFigures: (pin, el) => drawCountryCard(el, this.plugin, pin.title, this.state.time?.year),
       trustRules: () => this.plugin.trustRules,
       onCheck: (path, title) => this.plugin.checkRecord(path, title),
       sources: () => this.plugin.sources,

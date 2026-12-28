@@ -292,7 +292,8 @@ export interface Answer {
   /** What the vault does not hold, so a gap reads as a gap. */
   unknown: string[];
   places: Found[];
-  table?: { head: [string, string]; rows: [string, string][] };
+  /** `values` are for the bars, where a row's text is not a plain number. */
+  table?: { head: [string, string]; rows: [string, string][]; values?: number[] };
 }
 
 const n = (x: number): string => x.toLocaleString("en-GB");

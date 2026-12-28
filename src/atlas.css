@@ -2111,11 +2111,12 @@ body.theme-dark,
 }
 .brewin-atlas-popup-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.4rem;
   margin-top: 0.55rem;
 }
 .brewin-atlas-popup .brewin-atlas-popup-actions button {
-  flex: 1 1 0;
+  flex: 1 1 auto;
   height: 2rem;
   padding: 0 0.6rem;
   font-size: var(--font-ui-smaller);
@@ -3455,3 +3456,327 @@ body.is-phone .brewin-atlas-events .brewin-atlas-view-chip { min-height: 44px; }
 /* Shown only because it is known to have existed by then: its start is not known. */
 .brewin-atlas-pin.is-known-by svg { opacity: 0.6; }
 .brewin-atlas-pin.is-known-by { outline: 2px dashed var(--text-muted); outline-offset: -2px; border-radius: 50%; }
+
+/* ── The brewin-atlas-country code block: population and GDP through time ────────────────────────────
+   Two charts, one series each, so colour never has to tell two lines apart; the dashes, dots and words do that. */
+.brewin-atlas-country {
+  --country-people: #2b50ea;
+  --country-money: #a84800;
+  color: var(--text-normal);
+}
+.theme-dark .brewin-atlas-country {
+  --country-people: #5ba0ff;
+  --country-money: #f5ad1b;
+}
+.brewin-atlas-country-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 2rem;
+  margin-bottom: 0.75rem;
+}
+.brewin-atlas-country-label,
+.brewin-atlas-country-note,
+.brewin-atlas-country-credits,
+.brewin-atlas-country-key {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+.brewin-atlas-country-big {
+  font-size: 1.35em;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.brewin-atlas-country-note {
+  margin-bottom: 0.6rem;
+}
+.brewin-atlas-country-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.9rem;
+  margin-bottom: 0.9rem;
+}
+.brewin-atlas-country-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+.brewin-atlas-country .brewin-atlas-country-btn {
+  height: auto;
+  min-height: 30px;
+  padding: 0.2rem 0.65rem;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  background: none;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+.brewin-atlas-country .brewin-atlas-country-btn.is-on {
+  border-color: var(--interactive-accent);
+  background: color-mix(in srgb, var(--interactive-accent) 22%, transparent);
+  color: var(--text-normal);
+}
+.brewin-atlas-country .brewin-atlas-country-pick {
+  max-width: 100%;
+}
+.brewin-atlas-country-body {
+  container-type: inline-size;
+}
+.brewin-atlas-country-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem 2rem;
+  margin-bottom: 1rem;
+}
+@container (min-width: 900px) {
+  .brewin-atlas-country-pair {
+    grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+  }
+}
+.brewin-atlas-country-chart.is-people { --country-line: var(--country-people); }
+.brewin-atlas-country-chart.is-money { --country-line: var(--country-money); }
+.brewin-atlas-country-title {
+  font-weight: 600;
+}
+.brewin-atlas-country-read {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.6rem;
+  align-items: baseline;
+  min-height: 1.5em;
+  font-size: var(--font-ui-small);
+}
+.brewin-atlas-country-now {
+  font-variant-numeric: tabular-nums;
+}
+.brewin-atlas-country-from {
+  color: var(--text-muted);
+}
+.brewin-atlas-country-plot {
+  overflow: hidden;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+.brewin-atlas-country-plot:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
+}
+.brewin-atlas-country-plot svg {
+  display: block;
+  max-width: 100%;
+}
+.brewin-atlas-country-grid {
+  stroke: var(--background-modifier-border);
+  stroke-width: 1;
+}
+.brewin-atlas-country-tick {
+  fill: var(--text-muted);
+  font-size: 11px;
+  text-anchor: middle;
+}
+.brewin-atlas-country-tick.is-value {
+  text-anchor: end;
+}
+.brewin-atlas-country-line {
+  fill: none;
+  stroke: var(--country-line);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.brewin-atlas-country-line.is-guess {
+  stroke-dasharray: 5 4;
+}
+.brewin-atlas-country-lone {
+  fill: var(--country-line);
+}
+.brewin-atlas-country-beside {
+  fill: var(--background-primary);
+  stroke: var(--country-line);
+  stroke-width: 2;
+}
+.brewin-atlas-country-break {
+  stroke: var(--text-muted);
+  stroke-width: 1;
+  stroke-dasharray: 1 4;
+}
+.brewin-atlas-country-cursor {
+  stroke: var(--text-muted);
+  stroke-width: 1;
+}
+.brewin-atlas-country-dot {
+  fill: var(--country-line);
+  stroke: var(--background-primary);
+  stroke-width: 2;
+}
+.brewin-atlas-country-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1.1rem;
+  margin-bottom: 0.7rem;
+}
+.brewin-atlas-country-key-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.brewin-atlas-country-swatch {
+  flex: none;
+  width: 20px;
+  border-top: 2px solid var(--text-muted);
+}
+.brewin-atlas-country-swatch.is-guess {
+  border-top-style: dashed;
+}
+.brewin-atlas-country-swatch.is-break {
+  width: 0;
+  height: 14px;
+  border-top: 0;
+  border-left: 2px dotted var(--text-muted);
+}
+.brewin-atlas-country-swatch.is-beside {
+  width: 11px;
+  height: 11px;
+  border-top: 0;
+  background: radial-gradient(circle, transparent 2.5px, var(--text-muted) 3px, var(--text-muted) 4.5px, transparent 5px);
+}
+.brewin-atlas-country-table {
+  max-height: 22rem;
+  margin-bottom: 0.8rem;
+  overflow: auto;
+  font-size: var(--font-ui-small);
+}
+.brewin-atlas-country-table table {
+  width: 100%;
+  margin: 0;
+}
+.brewin-atlas-country-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--background-primary);
+}
+.brewin-atlas-country .brewin-atlas-country-table :is(th, td) {
+  white-space: nowrap;
+}
+.brewin-atlas-country-table td.brewin-atlas-block-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.brewin-atlas-country-credits summary {
+  cursor: pointer;
+}
+body.is-phone .brewin-atlas-country .brewin-atlas-country-btn,
+body.is-phone .brewin-atlas-country .brewin-atlas-country-pick {
+  min-height: 44px;
+}
+body.is-phone .brewin-atlas-country-credits summary {
+  padding: 12px 0;
+}
+
+/* ── Countries: the card's figures, and Analytics → Countries ─────────────────────────────────────────
+   Five lines on one chart. Each also has its name at its end, so colour is never the only way to tell them apart. */
+.brewin-atlas-popup-figures {
+  margin: 0.4rem 0;
+}
+.brewin-atlas-popup-figure {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.brewin-atlas-popup-from {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+.brewin-atlas-popup-figures .brewin-atlas-popup-compare {
+  margin-top: 0.4rem;
+}
+.is-line-0 { --country-line: #2b50ea; }
+.is-line-1 { --country-line: #a84800; }
+.is-line-2 { --country-line: #4c1010; }
+.is-line-3 { --country-line: #04a967; }
+.is-line-4 { --country-line: #030381; }
+.theme-dark .is-line-0 { --country-line: #5ba0ff; }
+.theme-dark .is-line-1 { --country-line: #f5ad1b; }
+.theme-dark .is-line-2 { --country-line: #f91aa0; }
+.theme-dark .is-line-3 { --country-line: #2efad1; }
+.theme-dark .is-line-4 { --country-line: #1e8f1e; }
+.brewin-atlas-countries-year {
+  display: flex;
+  flex: 1 1 16rem;
+  align-items: center;
+  gap: 0.6rem;
+  max-width: 34rem;
+}
+.brewin-atlas-countries-year input[type="range"] {
+  flex: 1;
+  min-width: 0;
+}
+.brewin-atlas-countries-year input[type="number"] {
+  width: 5.5rem;
+}
+.brewin-atlas-countries-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0 0.75rem;
+  align-items: start;
+}
+@container atlas (min-width: 56rem) {
+  .brewin-atlas-countries-grid {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+}
+.brewin-atlas-country .brewin-atlas-bar.is-picked .brewin-atlas-bar-label {
+  padding-left: 0.4rem;
+  border-left: 4px solid var(--country-line);
+  font-weight: 600;
+}
+.brewin-atlas-countries-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1.1rem;
+  margin-bottom: 0.4rem;
+  font-size: var(--font-ui-small);
+}
+.brewin-atlas-countries-key-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.brewin-atlas-countries-swatch {
+  width: 16px;
+  border-top: 3px solid var(--country-line);
+}
+.brewin-atlas-countries-value {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.brewin-atlas-country .brewin-atlas-countries-off {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--text-muted);
+}
+.brewin-atlas-countries-end {
+  fill: var(--text-normal);
+  font-size: 12px;
+}
+body.is-phone .brewin-atlas-country .brewin-atlas-countries-off,
+body.is-phone .brewin-atlas-popup-figures .brewin-atlas-popup-compare {
+  min-width: 44px;
+  min-height: 44px;
+}
+body.is-phone .brewin-atlas-countries-year input[type="number"] {
+  min-height: 44px;
+}
+/* A fingertip tall, with the track still a line. */
+body.is-phone .brewin-atlas-countries-year input[type="range"] {
+  box-sizing: border-box;
+  height: 44px;
+  padding: 20px 0;
+  background-clip: content-box;
+}
+.brewin-atlas-countries-grid :is(.brewin-atlas-country-note, .brewin-atlas-country-credits, .brewin-atlas-country-label) {
+  margin: 0.6rem 0 0;
+}
