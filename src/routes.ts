@@ -27,6 +27,8 @@ export interface Route {
   facts?: [string, string][];
   /** The vault paths of the places it joins, for a route with no note: an airline route's two airports. */
   ends?: string[];
+  /** The place its file is for, when a kind comes as a folder of files, one a country. */
+  region?: string;
 }
 
 /**
@@ -42,8 +44,9 @@ export const DEFAULT_ROUTE_COLOUR = "#808080";
 /**
  * Read a route file. Anything malformed is skipped rather than thrown: one bad feature must not leave the map with
  * no routes at all. `properties.offshore` lists the indexes of the parts that lie under the sea.
+ * `region` is the place the whole file is for, if it is one of a folder.
  */
-export function parseRoutes(text: string): Route[] {
+export function parseRoutes(text: string, region?: string): Route[] {
   let data: unknown;
   try {
     data = JSON.parse(text);
@@ -95,6 +98,7 @@ export function parseRoutes(text: string): Route[] {
       colour,
       parts,
       offshore,
+      ...(region ? { region } : {}),
       ...(Array.isArray(props.ends) ? { ends: props.ends.filter((e): e is string => typeof e === "string") } : {}),
       ...(Array.isArray(props.facts)
         ? { facts: props.facts.filter((f): f is [string, string] => Array.isArray(f) && f.length === 2 && f.every((x) => typeof x === "string")) }

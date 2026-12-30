@@ -122,6 +122,9 @@ Submarine and power cables, gas and oil pipelines, railways and shipping lanes, 
 <details><summary>More</summary>
 
 - Tap a line for its card, and the places on it light up. Tap a pin and its routes light up.
+- Choosing a country in *Filters* leaves the routes that touch it, drawn in full: a cable from the UK to Japan stays
+  for either. Airline routes go by their airports and trade routes by their ports. Shipping lanes belong to no country,
+  so they are hidden.
 - Planned routes are dashed. Cancelled or idle ones are faded. Parts under the sea have their own colour.
 - You supply a GeoJSON file for each kind. The format is under [What it reads](#what-it-reads).
 

@@ -856,7 +856,7 @@ export default class BrewinAtlasPlugin extends Plugin {
     const files = listed.files.filter((f) => f.toLowerCase().endsWith(".geojson")).sort();
     const out: Route[] = [];
     for (const f of files) {
-      out.push(...parseRoutes(await adapter.read(f)));
+      out.push(...parseRoutes(await adapter.read(f), f.slice(f.lastIndexOf("/") + 1, f.lastIndexOf("."))));
       // A turn for the app between files: the biggest country's is several megabytes.
       await new Promise((r) => window.setTimeout(r, 0));
     }

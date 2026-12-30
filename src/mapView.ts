@@ -20,6 +20,7 @@ import { chooseKinds, kindsOn, routeShown, switchKinds } from "./layers";
 import type { Detour } from "./scenario";
 import { isDarkMap, mapThemeIcon, mapThemeLabel, nextMapTheme, themeClass } from "./mapTheme";
 import { ROUTE_KINDS, RouteKind, RouteLayer, routeSwatch } from "./routeLayer";
+import { COUNTRY_FIELD, countryKeys, CountryLookup, pinCountries, routesInCountries } from "./routeCountries";
 import { ROUTE_FIELDS, Route, routesEndingAt, routesNamedBy } from "./routes";
 import { ROUTE_LAYERS } from "./settings";
 import type BrewinAtlasPlugin from "./main";
@@ -56,9 +57,15 @@ interface RouteSet {
   enabled: () => boolean;
   path: () => string;
   routes: Route[];
+  /** Those in the countries the filters choose: every one, when none is chosen. */
+  chosen: Route[];
+  /** Those handed to the layer: the chosen ones, in the slider's year. */
+  shown: Route[];
+  /** The pins the chosen routes' countries were looked up in. */
+  lookedIn: Pin[] | null;
   /** An unread file exists, so the layer can be offered. */
   available?: boolean;
-  /** The year and options the drawn lines are for, or null to draw afresh. */
+  /** The countries, year and options the drawn lines are for, or null to draw afresh. */
   shownFor: string | null;
   /** The plugin's `routeVersion` the drawn routes came from; a mismatch means read them again. */
   drawn: number;
@@ -286,7 +293,7 @@ export class AtlasMapView extends ItemView {
       routeLayers: () =>
         this.routeSets
           .filter((set) => set.routes.length > 0 || set.available)
-          .map((set) => ({ id: set.id, label: set.label, on: set.enabled(), count: set.routes.length, swatch: routeSwatch(ROUTE_KINDS[set.id], set.routes, this.contentEl) })),
+          .map((set) => ({ id: set.id, label: set.label, on: set.enabled(), count: set.chosen.length, swatch: routeSwatch(ROUTE_KINDS[set.id], set.routes, this.contentEl) })),
       onKinds: (kinds, on) => {
         this.state = switchKinds(this.state, this.allKinds(), kinds, on, this.plugin.settings.startEmpty);
         this.refresh();
@@ -345,6 +352,9 @@ export class AtlasMapView extends ItemView {
         enabled: () => (own()?.enabled ?? false) && routeShown(kind.id, this.plugin.settings.layerFamilies),
         path: () => own()?.path ?? "",
         routes: [],
+        chosen: [],
+        shown: [],
+        lookedIn: null,
         drawn: -1,
         shownFor: null,
         layer: new RouteLayer(this.map!, this.app, kind, {
@@ -1190,6 +1200,8 @@ export class AtlasMapView extends ItemView {
         // A family that is off isn't read at all.
         if (!routeShown(set.id, this.plugin.settings.layerFamilies)) {
           set.routes = [];
+          set.chosen = [];
+          set.shown = [];
           set.drawn = -1;
           set.shownFor = null;
           return;
@@ -1212,26 +1224,55 @@ export class AtlasMapView extends ItemView {
         read = true;
       })
     );
-    this.drawRoutesInTime(true);
+    const recounted = this.drawRoutesInTime(true);
     // A kind's switch appears once its file has given routes, or for an unread one once it is found.
-    if (read || this.routeSets.some((s) => s.available && !s.routes.length)) this.panel?.refreshLayers();
+    if (read || recounted || this.routeSets.some((s) => s.available && !s.routes.length)) this.panel?.refreshLayers();
     this.lightRoutes();
   }
 
   /**
-   * Hand each kind its routes for the slider's year, or all of them without one. While the slider is moving, a kind
-   * with very many lines waits until it stops.
+   * Hand each kind its routes in the chosen countries and the slider's year, or all of them without either. While the
+   * slider is moving, a kind with very many lines waits until it stops. True if a kind's count changed.
    */
-  private drawRoutesInTime(settled: boolean): void {
+  private drawRoutesInTime(settled: boolean): boolean {
     const time = this.state.time;
-    const want = time ? `${time.year}:${time.mode}:${time.undated}` : "all";
+    const countries = this.state.selections.get(COUNTRY_FIELD);
+    const want = `${time ? `${time.year}:${time.mode}:${time.undated}` : "all"}|${[...(countries ?? [])].sort().join("|")}`;
+    // An airline route's countries are its airports', so they are looked up again when the pins change.
+    const pins = countries?.size && this.plugin.store.isReady() ? this.plugin.store.snapshot().pins : null;
+    let recounted = false;
     const fields = this.plugin.settings.timeFields;
     const noteOf = (path: string) => this.app.metadataCache.getCache(path)?.frontmatter;
     for (const set of this.routeSets) {
-      if (set.shownFor === want || (!settled && set.routes.length > ROUTES_WHILE_MOVING)) continue;
+      if ((set.shownFor === want && set.lookedIn === pins) || (!settled && set.routes.length > ROUTES_WHILE_MOVING)) continue;
+      const afresh = set.shownFor !== want;
       set.shownFor = want;
-      set.layer.setRoutes(time ? routesAt(set.routes, time, fields, noteOf) : set.routes);
+      set.lookedIn = pins;
+      const before = set.chosen;
+      set.chosen = routesInCountries(set.routes, countries, this.countryLookup(pins));
+      if (before.length !== set.chosen.length) recounted = true;
+      // The pins change with every note edited; tens of thousands of lines are drawn again only if they differ.
+      if (!afresh && before.length === set.chosen.length && before.every((r, i) => r === set.chosen[i])) continue;
+      set.shown = time ? routesAt(set.chosen, time, fields, noteOf) : set.chosen;
+      set.layer.setRoutes(set.shown);
     }
+    // A route the filters now hide is no longer selected.
+    const open = this.selectedRoute;
+    if (open && !open.set.shown.some((r) => r.id === open.route.id)) this.map?.closePopup();
+    return recounted;
+  }
+
+  private countries: { pins: Pin[] | null; look: CountryLookup } | null = null;
+
+  /** Where routes' countries are read from; the indexes over the pins are kept until the pins change. */
+  private countryLookup(pins: Pin[] | null): CountryLookup {
+    if (this.countries?.pins !== pins || !this.countries) {
+      this.countries = {
+        pins,
+        look: { ofNote: (path) => countryKeys(this.app.metadataCache.getCache(path)?.frontmatter?.[COUNTRY_FIELD]), ...pinCountries(pins ?? []) },
+      };
+    }
+    return this.countries.look;
   }
 
   /**
@@ -1254,7 +1295,7 @@ export class AtlasMapView extends ItemView {
     }
     const pin = this.selected ? this.visible.find((p) => p.path === this.selected) : undefined;
     for (const set of this.routeSets) {
-      set.layer.setLit(ROUTE_KINDS[set.id].onlyChosen ? routesEndingAt(this.selected, set.routes) : routesNamedBy(pin, set.routes));
+      set.layer.setLit(ROUTE_KINDS[set.id].onlyChosen ? routesEndingAt(this.selected, set.shown) : routesNamedBy(pin, set.shown));
     }
   }
 
